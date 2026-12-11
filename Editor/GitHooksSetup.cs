@@ -111,12 +111,12 @@ namespace Maris.AIGuardrails.Editor
             return File.ReadAllText(path).Contains(HookMarker);
         }
 
-        private static string ProjectRoot()
+        internal static string ProjectRoot()
         {
             return Directory.GetParent(Application.dataPath).FullName;
         }
 
-        private static string FindGitDirectory(string startDirectory)
+        internal static string FindGitDirectory(string startDirectory)
         {
             for (var directory = new DirectoryInfo(startDirectory); directory != null; directory = directory.Parent)
             {

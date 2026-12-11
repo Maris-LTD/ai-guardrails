@@ -11,6 +11,7 @@ namespace Maris.AIGuardrails.Editor.Validators
     {
         private const string MenuPath = "Tools/Maris AI Guardrails/Validate Asset References";
         private const string DialogTitle = "Maris AI Guardrails";
+        private const string LogPrefix = "[Maris AI Guardrails]";
         private const string ScriptProperty = "m_Script";
 
         private static readonly string[] SearchFolders = { "Assets" };
@@ -47,11 +48,16 @@ namespace Maris.AIGuardrails.Editor.Validators
 
             foreach (var issue in issues)
             {
-                Debug.LogError(issue.ToString());
+                Debug.LogError(LogPrefix + " " + issue);
             }
 
-            Debug.Log("[AssetReferenceValidator] Finished with " + issues.Count + " issue(s).");
+            Debug.Log(LogPrefix + " Finished with " + issues.Count + " issue(s).");
             EditorApplication.Exit(issues.Count > 0 ? 1 : 0);
+        }
+
+        public static List<string> CollectIssueMessages()
+        {
+            return Run().ConvertAll(issue => issue.ToString());
         }
 
         private static List<Issue> Run()

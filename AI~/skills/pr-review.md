@@ -1,6 +1,19 @@
+---
+name: pr-review
+description: Review the diff of the current branch against its base before merging a Unity PR. Checks asset integrity, renamed [SerializeField] fields, event/async leaks, asmdef boundaries and performance anti-patterns, and ends with APPROVE or REQUEST CHANGES. Use for /pr-review or when asked to review a PR.
+---
+
 # Skill: PR Review (AI tự review diff trước khi merge)
 
 Mục tiêu: tìm lỗi gây hỏng dữ liệu Unity, rò rỉ và vi phạm kiến trúc trong diff của một PR. Chỉ báo lỗi có bằng chứng trong diff; không sửa code khi đang review.
+
+## Bước 0 - Đọc context có sẵn
+`Temp/` nằm trong `.gitignore` nên `git`/`grep` không thấy file. Đọc trực tiếp bằng đường dẫn cụ thể `<thư mục gốc dự án>/Temp/maris-pr-review-context.md` (công cụ đọc file, không dùng `git grep`). File do `pr-check.sh` hoặc menu `Prepare PR Review` tạo, gồm cảnh báo rủi ro, kết quả validator, danh sách file đổi và diff của file code/cấu hình (`.prefab`/`.unity`/`.asset`/`.meta` chỉ được liệt kê, không kèm diff). Mục validator chia hai nhóm:
+- `Issues trong file thuộc PR`: luôn là lỗi của PR.
+- `Issues có sẵn (ngoài PR)` (`Pre-existing issues outside PR`): mặc định không tính cho PR. Ngoại lệ: nếu lỗi liên quan tới class hoặc `[SerializeField]` vừa bị đổi tên/xóa trong diff `.cs` của PR (đối chiếu tên field/class trong thông báo lỗi với dòng `-` của diff) thì vẫn tính là lỗi do PR gây ra, mức Blocker.
+Cảnh báo `mixed PR` nghĩa là PR trộn `.cs` với scene/prefab: kiểm tra thay đổi scene/prefab có chủ đích và có lý do trong mô tả PR. Diff dài quá giới hạn sẽ bị cắt, file ghi rõ và cách đọc phần còn lại.
+Cảnh báo `uncommitted changes not covered by this review` liệt kê file chưa commit; diff của review không bao gồm chúng nhưng validator quét working tree. Nếu một lỗi validator thuộc file trong danh sách này, nhắc developer kiểm tra lại working tree (commit hoặc hoàn tác) trước khi kết luận.
+Chưa có file thì chạy `sh <package>/AI~/scripts/pr-check.sh`.
 
 ## Bước 1 - Lấy diff
 ```sh
