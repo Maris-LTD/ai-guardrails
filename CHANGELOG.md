@@ -11,6 +11,10 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Triage state is saved to `Temp/maris-pr-review-triage.json`, bound to the timestamp of the current report, and survives domain reload and recompile.
 - Toolbar button `Copy Fix Prompt (N)` copies a Markdown prompt of all `Sửa`/`Đưa ra Inspector` items grouped by `file:line` (issue type, requested action, reviewer note, project-rules reminder) to the clipboard and confirms in the window status bar.
 
+### Changed
+- `Copy Fix Prompt` is richer: `Đưa ra Inspector` items carry the current value (as the field default), a naming/`[FormerlySerializedAs]` reminder and the prefabs/scenes from Blast Radius; `Sửa` items with no note tell the AI to ask instead of guessing; every item shows its `symbol`; the prompt ends with ask-when-ambiguous and report-back instructions.
+- Report schema: optional `symbol` (`Class.Method`) on `riskTriage`, `provenance` and `assumptions`; `pr-review` skill writes it and requires `provenance.item` to be the literal value.
+
 ## [0.4.1] - 2026-12-11
 
 ### Changed

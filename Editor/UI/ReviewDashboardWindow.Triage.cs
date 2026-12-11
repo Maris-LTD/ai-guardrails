@@ -54,25 +54,25 @@ namespace Maris.AIGuardrails.Editor.UI
             foreach (var risk in report.RiskTriage)
             {
                 var key = ReviewTriageStorage.BuildKey(CategoryRisk, risk.File, risk.Line, risk.Title);
-                AddFixEntry(result, key, risk, "Risk " + risk.Level, risk.Title, risk.Reason);
+                AddFixEntry(result, key, risk, "Risk " + risk.Level, risk.Title, risk.Reason, null);
             }
 
             foreach (var entry in report.Provenance)
             {
                 var key = ReviewTriageStorage.BuildKey(CategoryProvenance, entry.File, entry.Line, entry.Item);
-                AddFixEntry(result, key, entry, "Provenance " + entry.SourceType, entry.Item, entry.SourceDetail);
+                AddFixEntry(result, key, entry, "Provenance " + entry.SourceType, entry.Item, entry.SourceDetail, entry.Item);
             }
 
             foreach (var entry in report.Assumptions)
             {
                 var key = ReviewTriageStorage.BuildKey(CategoryAssumption, entry.File, entry.Line, entry.Assumption);
-                AddFixEntry(result, key, entry, "Assumption", entry.Assumption, "Vỡ khi: " + entry.BreakScenario);
+                AddFixEntry(result, key, entry, "Assumption", entry.Assumption, "Vỡ khi: " + entry.BreakScenario, null);
             }
 
             return result;
         }
 
-        private void AddFixEntry(List<FixPromptEntry> target, string key, ICodeLocation location, string kind, string title, string detail)
+        private void AddFixEntry(List<FixPromptEntry> target, string key, ICodeLocation location, string kind, string title, string detail, string value)
         {
             var decision = triage.GetDecision(key);
             if (decision != TriageDecision.Fix && decision != TriageDecision.Inspector)
@@ -87,9 +87,25 @@ namespace Maris.AIGuardrails.Editor.UI
                 Kind = kind,
                 Title = title,
                 Detail = detail,
+                Symbol = location.Symbol,
+                Value = value,
+                AffectedAssets = FindAffectedAssets(location.File),
                 Decision = decision,
                 Note = triage.GetNote(key)
             });
+        }
+
+        private IReadOnlyList<string> FindAffectedAssets(string file)
+        {
+            foreach (var item in report.BlastRadius)
+            {
+                if (item.Script == file)
+                {
+                    return item.AffectedAssets;
+                }
+            }
+
+            return Array.Empty<string>();
         }
 
         private void CopyFixPrompt()

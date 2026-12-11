@@ -66,7 +66,7 @@ Roslyn Analyzer của package đã báo `MARIS001`-`MARIS009` khi biên dịch; 
 - Comment mới thêm vào code C# (chỉ giữ comment cũ).
 
 ## Bước 7 - Phân tích 5 trụ cột và ghi JSON
-Dùng toàn bộ phát hiện từ bước 2-6 cộng đọc diff để điền 5 phần. Ghi file `<thư mục gốc dự án>/Temp/maris-pr-review-report.json` (UTF-8, JSON hợp lệ, ghi đè file cũ) bằng công cụ ghi file. Đường dẫn `file` tương đối gốc dự án, dùng `/`; `line` là số nguyên (số dòng trong file sau thay đổi, `1` nếu không xác định). Không thêm khóa ngoài schema.
+Dùng toàn bộ phát hiện từ bước 2-6 cộng đọc diff để điền 5 phần. Ghi file `<thư mục gốc dự án>/Temp/maris-pr-review-report.json` (UTF-8, JSON hợp lệ, ghi đè file cũ) bằng công cụ ghi file. Đường dẫn `file` tương đối gốc dự án, dùng `/`; `line` là số nguyên (số dòng trong file sau thay đổi, `1` nếu không xác định). Không thêm khóa ngoài schema. `symbol` là `Class.Method` (hoặc `Class.field`) chứa dòng đó, để người sửa định vị khi số dòng lệch; `item` của `provenance` ghi đúng giá trị/công thức nguyên văn (ví dụ `0.35f`, `count >= 3`) vì nó trở thành default khi tách thành `[SerializeField]`.
 
 ```json
 {
@@ -76,9 +76,9 @@ Dùng toàn bộ phát hiện từ bước 2-6 cộng đọc diff để điền 
     "behavioralDelta": [{ "area": "tên hành vi", "before": "trước PR", "after": "sau PR" }],
     "mermaid": "sequenceDiagram\n  participant Svc as WelcomeBackService\n  participant Ui as HomeEntryStep\n  Ui->>Svc: Claim(tier)\n  Svc-->>Ui: kết quả (chuỗi rỗng nếu luồng xử lý không đổi)"
   },
-  "riskTriage": [{ "level": "Red|Yellow|Green", "file": "", "line": 1, "title": "", "reason": "" }],
-  "provenance": [{ "item": "", "file": "", "line": 1, "sourceType": "Codebase|AssetConfig|SpecPrompt|AIInvented", "sourceDetail": "" }],
-  "assumptions": [{ "assumption": "", "breakScenario": "", "file": "", "line": 1 }],
+  "riskTriage": [{ "level": "Red|Yellow|Green", "file": "", "line": 1, "symbol": "Class.Method", "title": "", "reason": "" }],
+  "provenance": [{ "item": "", "file": "", "line": 1, "sourceType": "Codebase|AssetConfig|SpecPrompt|AIInvented", "sourceDetail": "", "symbol": "Class.Method" }],
+  "assumptions": [{ "assumption": "", "breakScenario": "", "file": "", "line": 1, "symbol": "Class.Method" }],
   "blastRadius": [{ "script": "Assets/...cs", "affectedAssets": ["Assets/...prefab", "Assets/...unity"] }]
 }
 ```

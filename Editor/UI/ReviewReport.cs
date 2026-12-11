@@ -9,6 +9,7 @@ namespace Maris.AIGuardrails.Editor.UI
     {
         string File { get; }
         int Line { get; }
+        string Symbol { get; }
     }
 
     [Serializable]
@@ -59,12 +60,14 @@ namespace Maris.AIGuardrails.Editor.UI
         [SerializeField] private int line;
         [SerializeField] private string title;
         [SerializeField] private string reason;
+        [SerializeField] private string symbol;
 
         public string Level => level;
         public string File => file;
         public int Line => line;
         public string Title => title;
         public string Reason => reason;
+        public string Symbol => symbol;
     }
 
     [Serializable]
@@ -77,12 +80,14 @@ namespace Maris.AIGuardrails.Editor.UI
         [SerializeField] private int line;
         [SerializeField] private string sourceType;
         [SerializeField] private string sourceDetail;
+        [SerializeField] private string symbol;
 
         public string Item => item;
         public string File => file;
         public int Line => line;
         public string SourceType => sourceType;
         public string SourceDetail => sourceDetail;
+        public string Symbol => symbol;
         public bool IsAIInvented => string.Equals(sourceType, AIInventedSource, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -93,9 +98,11 @@ namespace Maris.AIGuardrails.Editor.UI
         [SerializeField] private string breakScenario;
         [SerializeField] private string file;
         [SerializeField] private int line;
+        [SerializeField] private string symbol;
 
         public string Assumption => assumption;
         public string BreakScenario => breakScenario;
+        public string Symbol => symbol;
         public string File => file;
         public int Line => line;
     }

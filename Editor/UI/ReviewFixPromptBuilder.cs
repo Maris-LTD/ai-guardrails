@@ -7,9 +7,12 @@ namespace Maris.AIGuardrails.Editor.UI
     {
         public string File;
         public int Line;
+        public string Symbol;
         public string Kind;
         public string Title;
         public string Detail;
+        public string Value;
+        public IReadOnlyList<string> AffectedAssets;
         public TriageDecision Decision;
         public string Note;
     }
@@ -36,7 +39,8 @@ namespace Maris.AIGuardrails.Editor.UI
             var builder = new StringBuilder();
             builder.AppendLine("# Yêu cầu chỉnh sửa sau PR review");
             builder.AppendLine();
-            builder.AppendLine("Xử lý các mục dưới đây, nhóm theo file.");
+            builder.AppendLine("Xử lý các mục dưới đây, nhóm theo file. Số dòng có thể đã lệch so với code hiện tại: "
+                + "định vị bằng `Vị trí` (class/method) và nội dung mục, không dựa riêng vào số dòng.");
             foreach (var file in order)
             {
                 builder.AppendLine();
@@ -51,6 +55,10 @@ namespace Maris.AIGuardrails.Editor.UI
             builder.AppendLine("---");
             builder.AppendLine("Tuân thủ quy chuẩn dự án: không thêm comment, không thêm `Debug.Log`, "
                 + "giữ thay đổi gọn trong phạm vi yêu cầu, sau khi sửa kiểm tra lại cảnh báo `MARIS001`-`MARIS009`.");
+            builder.AppendLine();
+            builder.AppendLine("Nếu một mục mơ hồ hoặc không xác định được hành vi đúng từ code và spec thì dừng lại hỏi, "
+                + "không tự đặt giá trị hay logic.");
+            builder.AppendLine("Khi xong, báo lại từng mục: đã xử lý (file đã đổi) hoặc bỏ qua (kèm lý do).");
             return builder.ToString();
         }
 
@@ -58,21 +66,58 @@ namespace Maris.AIGuardrails.Editor.UI
         {
             builder.AppendLine();
             builder.AppendLine("- `" + (entry.File ?? string.Empty) + ":" + entry.Line + "` - **" + entry.Kind + "**: " + entry.Title);
+            if (!string.IsNullOrEmpty(entry.Symbol))
+            {
+                builder.AppendLine("  - Vị trí: `" + entry.Symbol + "`");
+            }
+
             if (!string.IsNullOrEmpty(entry.Detail))
             {
                 builder.AppendLine("  - Chi tiết: " + entry.Detail);
             }
 
-            builder.AppendLine("  - Hành động: " + ActionText(entry.Decision));
-            if (!string.IsNullOrEmpty(entry.Note))
+            if (entry.Decision == TriageDecision.Inspector)
+            {
+                AppendInspectorAction(builder, entry);
+            }
+            else
+            {
+                builder.AppendLine("  - Hành động: Sửa logic");
+            }
+
+            if (string.IsNullOrEmpty(entry.Note))
+            {
+                if (entry.Decision == TriageDecision.Fix)
+                {
+                    builder.AppendLine("  - Reviewer chưa nêu hướng sửa: nếu không xác định được hành vi đúng từ code và spec thì hỏi lại, không tự đặt giá trị.");
+                }
+            }
+            else
             {
                 builder.AppendLine("  - Ghi chú của reviewer: " + entry.Note);
             }
         }
 
-        private static string ActionText(TriageDecision decision)
+        private static void AppendInspectorAction(StringBuilder builder, FixPromptEntry entry)
         {
-            return decision == TriageDecision.Inspector ? "Tách thành [SerializeField]" : "Sửa logic";
+            builder.AppendLine("  - Hành động: Tách thành [SerializeField]");
+            if (!string.IsNullOrEmpty(entry.Value))
+            {
+                builder.AppendLine("  - Giá trị hiện tại (dùng làm default của field): " + entry.Value);
+            }
+
+            builder.AppendLine("  - Đặt tên field theo ý nghĩa nghiệp vụ; field `private`, chỉ hiện ra Inspector bằng `[SerializeField]`. "
+                + "Nếu thay thế field đã serialize thì thêm `[FormerlySerializedAs(\"tênCũ\")]`.");
+            if (entry.AffectedAssets == null || entry.AffectedAssets.Count == 0)
+            {
+                return;
+            }
+
+            builder.AppendLine("  - Prefab/scene gắn script này, field mới sẽ lấy default nên kiểm tra giá trị đã đúng:");
+            foreach (var asset in entry.AffectedAssets)
+            {
+                builder.AppendLine("    - `" + asset + "`");
+            }
         }
     }
 }
