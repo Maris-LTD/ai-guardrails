@@ -10,7 +10,7 @@ namespace Maris.AIGuardrails.Editor.UI
     public sealed class ClaudeCliRunner
     {
         public const string ReviewKind = "review";
-        public const string FixKind = "fix";
+        public const string VerifyKind = "verify";
         public const int CanceledExitCode = -1;
 
         private const string ExecutableName = "claude";

@@ -4,6 +4,12 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2026-12-11
+
+### Changed
+- `Run Fix` removed: the dashboard never edits code. Fixing stays with the reviewer: `Copy Fix Prompt` and paste it into the agent of their choice.
+- `Verify Fixes (N)` replaces it: runs `claude -p` read-only (`Read,Grep,Glob`, read-only `git`, and `Write` limited to `Temp/maris-pr-review-verify.json`) over only the items marked `Sửa`/`Đưa ra Inspector`, and writes one result per item. Cards show `Fixed`/`Partial`/`NotFixed` with the evidence; a summary and any `newIssues` caused by the fix appear in the run panel. Results older than the current report are ignored.
+
 ## [0.5.0] - 2026-12-11
 
 ### Added

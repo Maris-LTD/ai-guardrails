@@ -84,6 +84,11 @@ namespace Maris.AIGuardrails.Editor.UI
             nextPoll = EditorApplication.timeSinceStartup + PollIntervalSeconds;
             PollCliRenderer();
             PollClaudeRun();
+            if (PollVerification())
+            {
+                Repaint();
+            }
+
             if (statusMessage != null && EditorApplication.timeSinceStartup > statusUntil)
             {
                 statusMessage = null;
@@ -116,6 +121,7 @@ namespace Maris.AIGuardrails.Editor.UI
             }
 
             LoadTriage();
+            LoadVerification();
             scriptPathCache.Clear();
             diagram.SetSource(report == null ? string.Empty : report.Walkthrough.Mermaid);
         }

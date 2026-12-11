@@ -1,8 +1,4 @@
-using System;
-using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
-using System.Text;
 using UnityEditor;
 using UnityEngine;
 
@@ -11,17 +7,15 @@ namespace Maris.AIGuardrails.Editor.UI
     public sealed partial class ReviewDashboardWindow
     {
         private const string ConsentKey = "Maris.ClaudeRun.Consent";
-        private const string ReviewTools = "Read,Grep,Glob,Write(Temp/maris-pr-review-report.json),"
-            + "Bash(git diff *),Bash(git log *),Bash(git show *),Bash(git status *),Bash(git grep *)";
-        private const string FixTools = "Read,Edit,Grep";
+        private const string ReadOnlyGit = "Bash(git diff *),Bash(git log *),Bash(git show *),Bash(git status *),Bash(git grep *)";
+        private const string ReviewTools = "Read,Grep,Glob,Write(Temp/maris-pr-review-report.json)," + ReadOnlyGit;
+        private const string VerifyTools = "Read,Grep,Glob,Write(Temp/maris-pr-review-verify.json)," + ReadOnlyGit;
         private const int LogTailChars = 4000;
-        private const int DiffStatMaxChars = 1500;
 
         private readonly ClaudeCliRunner runner = new ClaudeCliRunner();
         private string claudePath;
         private string lastRunKind;
         private int lastExitCode;
-        private string lastDiffStat;
         private bool showRunLog;
         private Vector2 runLogScroll;
 
@@ -37,16 +31,18 @@ namespace Maris.AIGuardrails.Editor.UI
                     StartReview();
                 }
 
-                if (report != null)
+                if (report == null)
                 {
-                    var count = CollectFixEntries().Count;
-                    using (new EditorGUI.DisabledScope(count == 0))
+                    return;
+                }
+
+                var count = CollectFixEntries().Count;
+                using (new EditorGUI.DisabledScope(count == 0))
+                {
+                    var verifyTip = "Chỉ kiểm tra lại các mục đã chọn Sửa/Đưa ra Inspector xem đã được sửa chưa (chỉ đọc code).";
+                    if (GUILayout.Button(new GUIContent("Verify Fixes (" + count + ")", verifyTip), EditorStyles.toolbarButton))
                     {
-                        if (GUILayout.Button(new GUIContent("Run Fix (" + count + ")", "Để Claude tự sửa các mục Sửa/Đưa ra Inspector."),
-                            EditorStyles.toolbarButton))
-                        {
-                            StartFix();
-                        }
+                        StartVerify();
                     }
                 }
             }
@@ -54,7 +50,6 @@ namespace Maris.AIGuardrails.Editor.UI
 
         private void DrawRunPanel()
         {
-            var root = GitHooksSetup.ProjectRoot();
             if (runner.IsActive)
             {
                 using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
@@ -72,6 +67,7 @@ namespace Maris.AIGuardrails.Editor.UI
 
             if (lastRunKind == null)
             {
+                DrawVerifySummary();
                 return;
             }
 
@@ -81,30 +77,18 @@ namespace Maris.AIGuardrails.Editor.UI
                 {
                     GUILayout.Label(RunSummary(), EditorStyles.boldLabel);
                     GUILayout.FlexibleSpace();
-                    if (lastRunKind == ClaudeCliRunner.FixKind && lastExitCode == 0
-                        && GUILayout.Button("Re-run PR Review", GUILayout.Width(130f)))
-                    {
-                        StartReview();
-                    }
-
                     if (GUILayout.Button("Đóng", GUILayout.Width(50f)))
                     {
                         lastRunKind = null;
-                        lastDiffStat = null;
                         return;
                     }
                 }
 
-                if (!string.IsNullOrEmpty(lastDiffStat))
-                {
-                    EditorGUILayout.LabelField("git diff --stat", EditorStyles.miniBoldLabel);
-                    EditorGUILayout.LabelField(lastDiffStat, EditorStyles.wordWrappedMiniLabel);
-                }
-
+                DrawVerifySummary();
                 showRunLog = EditorGUILayout.Foldout(showRunLog, "Log", true);
                 if (showRunLog)
                 {
-                    var log = runner.ReadLogTail(root, lastRunKind, LogTailChars);
+                    var log = runner.ReadLogTail(GitHooksSetup.ProjectRoot(), lastRunKind, LogTailChars);
                     runLogScroll = EditorGUILayout.BeginScrollView(runLogScroll, GUILayout.MaxHeight(160f));
                     EditorGUILayout.SelectableLabel(string.IsNullOrEmpty(log) ? "(trống)" : log, EditorStyles.textArea,
                         GUILayout.MinHeight(120f));
@@ -139,7 +123,7 @@ namespace Maris.AIGuardrails.Editor.UI
             LaunchRun(ClaudeCliRunner.ReviewKind, prompt, ReviewTools);
         }
 
-        private void StartFix()
+        private void StartVerify()
         {
             var entries = CollectFixEntries();
             if (entries.Count == 0)
@@ -153,48 +137,13 @@ namespace Maris.AIGuardrails.Editor.UI
                 return;
             }
 
-            var root = GitHooksSetup.ProjectRoot();
-            var dirty = RunGit(root, "status --porcelain");
-            if (!ConfirmFix(entries, dirty))
+            if (File.Exists(VerifyPath))
             {
-                return;
+                File.Delete(VerifyPath);
             }
 
-            LaunchRun(ClaudeCliRunner.FixKind, ReviewFixPromptBuilder.Build(entries, false), FixTools);
-        }
-
-        private bool ConfirmFix(List<FixPromptEntry> entries, string dirtyStatus)
-        {
-            var files = new List<string>();
-            foreach (var entry in entries)
-            {
-                if (!string.IsNullOrEmpty(entry.File) && !files.Contains(entry.File))
-                {
-                    files.Add(entry.File);
-                }
-            }
-
-            var message = new StringBuilder();
-            message.AppendLine("Claude sẽ sửa " + entries.Count + " mục trong " + files.Count + " file (chỉ dùng Read, Edit, Grep):");
-            for (var i = 0; i < files.Count && i < 12; i++)
-            {
-                message.AppendLine("- " + files[i]);
-            }
-
-            if (files.Count > 12)
-            {
-                message.AppendLine("- ... và " + (files.Count - 12) + " file khác");
-            }
-
-            if (!string.IsNullOrWhiteSpace(dirtyStatus))
-            {
-                message.AppendLine();
-                message.AppendLine("CẢNH BÁO: working tree đang có thay đổi chưa commit; git diff sau khi chạy sẽ lẫn cả chúng.");
-            }
-
-            message.AppendLine();
-            message.AppendLine("Kết quả không được tự commit.");
-            return EditorUtility.DisplayDialog("Run Fix", message.ToString(), "Chạy", "Hủy");
+            LoadVerification();
+            LaunchRun(ClaudeCliRunner.VerifyKind, ReviewVerifyPromptBuilder.Build(entries), VerifyTools);
         }
 
         private bool ConfirmConsent()
@@ -221,7 +170,6 @@ namespace Maris.AIGuardrails.Editor.UI
             }
 
             lastRunKind = null;
-            lastDiffStat = null;
             SetStatus("Đã chạy " + kind + " bằng Claude Code CLI.");
         }
 
@@ -239,14 +187,6 @@ namespace Maris.AIGuardrails.Editor.UI
 
             lastRunKind = kind;
             lastExitCode = exitCode;
-            lastDiffStat = null;
-            if (kind == ClaudeCliRunner.FixKind && exitCode == 0)
-            {
-                AssetDatabase.Refresh();
-                var stat = RunGit(GitHooksSetup.ProjectRoot(), "diff --stat");
-                lastDiffStat = stat.Length > DiffStatMaxChars ? stat.Substring(0, DiffStatMaxChars) + "..." : stat.Trim();
-            }
-
             SetStatus(RunSummary());
             Repaint();
         }
@@ -255,31 +195,6 @@ namespace Maris.AIGuardrails.Editor.UI
         {
             var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(ReviewDashboardWindow).Assembly);
             return package == null ? "AI~/skills/pr-review.md" : Path.Combine(package.resolvedPath, "AI~", "skills", "pr-review.md").Replace('\\', '/');
-        }
-
-        private static string RunGit(string root, string arguments)
-        {
-            var startInfo = new ProcessStartInfo("git", arguments)
-            {
-                WorkingDirectory = root,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-            try
-            {
-                using (var process = Process.Start(startInfo))
-                {
-                    var output = process.StandardOutput.ReadToEnd();
-                    process.WaitForExit(5000);
-                    return output;
-                }
-            }
-            catch (Exception)
-            {
-                return string.Empty;
-            }
         }
     }
 }
