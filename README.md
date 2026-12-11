@@ -1,6 +1,6 @@
 # Maris AI Guardrails
 
-Bộ công cụ UPM (`com.maris.ai-guardrails`, v0.2.0, Unity 2022.3+) kiểm soát chất lượng code do AI sinh ra, gồm hai tầng và không thêm code vào Runtime của dự án host.
+Bộ công cụ UPM (`com.maris.ai-guardrails`, v0.3.0, Unity 2022.3+) kiểm soát chất lượng code do AI sinh ra, gồm Roslyn Analyzer cộng hai tầng kiểm tra và không thêm code vào Runtime của dự án host.
 
 | Tầng | Khi nào | Chạy bằng | Mục đích |
 |---|---|---|---|
@@ -15,6 +15,40 @@ Bộ công cụ UPM (`com.maris.ai-guardrails`, v0.2.0, Unity 2022.3+) kiểm so
 
 Cần Git và `sh` (Git Bash trên Windows). Hook chỉ dùng `git`, `grep`, `sed`, `awk`, `sort`.
 
+## Roslyn Analyzer (`MARIS001`-`MARIS009`)
+`Analyzers/Maris.AIGuardrails.Analyzers.dll` kiểm tra tĩnh khi biên dịch, mọi rule ở mức `Warning` (hiện trong Unity Console và IDE, không làm hỏng build). Tắt cục bộ bằng `#pragma warning disable MARISxxx`.
+
+| Mã | Cảnh báo khi |
+|---|---|
+| `MARIS001` | File `.cs` vượt 500 dòng (không tính dòng trống và khối `using`; bỏ qua `*.g.cs`) |
+| `MARIS002` | Field `public` trong class kế thừa `MonoBehaviour` (bỏ qua `const`, `static readonly`; POCO, `struct`, `ScriptableObject` không bị) |
+| `MARIS003` | LINQ, nối chuỗi `+`, `GetComponent*`, `FindObjectOfType*`, `Camera.main` trong `Update`/`FixedUpdate`/`LateUpdate` |
+| `MARIS004` | `Animator.Set*`/`Play`/`CrossFade` hoặc `Material.Set*` nhận chuỗi thô trong `Update`/`FixedUpdate`/`LateUpdate` (dùng `Animator.StringToHash`/`Shader.PropertyToID`) |
+| `MARIS005` | So sánh `.tag ==`/`!=` trên `GameObject`/`Component` (dùng `CompareTag`) |
+| `MARIS006` | Phương thức `async void` |
+| `MARIS007` | `new WaitForSeconds`/`WaitForSecondsRealtime`/`WaitForEndOfFrame`/`WaitForFixedUpdate` trong thân vòng lặp |
+| `MARIS008` | `Awake`/`Start`/`Update`/`FixedUpdate`/`LateUpdate`/`OnEnable`/`OnDisable`/`OnDestroy` có thân hàm trống (bỏ qua hàm `virtual`) |
+| `MARIS009` | Gọi `Debug.Log`/`LogWarning`/`LogError` |
+
+### Phạm vi quét
+Analyzer chỉ quét script nằm trong `Assets/Scripts/`, `Assets/_Game/Scripts/` và `Assets/Modules/` (gồm mọi thư mục con). Mọi file khác (package, `Plugins`, `Editor`, thư mục bên thứ ba...) bị bỏ qua. Danh sách cố định ở `AnalyzersSrc~/Maris.AIGuardrails.Analyzers/SourceFilter.cs`; sửa rồi build lại DLL nếu dự án dùng thư mục khác.
+
+### Kích hoạt trong Unity (một lần sau khi import đầu tiên)
+1. Trong Project window chọn `Packages/Maris AI Guardrails/Analyzers/Maris.AIGuardrails.Analyzers.dll`.
+2. Trong Inspector, mở menu Asset Labels ở góc dưới và gắn nhãn `RoslynAnalyzer`.
+3. Nếu cần, bỏ chọn các platform trong phần `Select platforms for plugin` (analyzer không cần chạy trong build).
+4. Commit file `Maris.AIGuardrails.Analyzers.dll.meta` vào repo package để mọi người nhận được nhãn.
+
+### Phát triển analyzer
+Mã nguồn và unit test nằm ở `AnalyzersSrc~/` (Unity bỏ qua). Biên dịch và chép DLL:
+```sh
+cd AnalyzersSrc~
+dotnet test Maris.AIGuardrails.Analyzers.Tests
+dotnet build Maris.AIGuardrails.Analyzers -c Release
+cp Maris.AIGuardrails.Analyzers/bin/Release/netstandard2.0/Maris.AIGuardrails.Analyzers.dll ../Analyzers/
+```
+Analyzer nhắm `netstandard2.0` với `Microsoft.CodeAnalysis.CSharp` 4.1.0 (tương thích Unity 2022.3).
+
 ## Tầng 1: các rule của pre-commit
 | Rule | Chặn khi | Bỏ qua có chủ đích |
 |---|---|---|
@@ -22,7 +56,7 @@ Cần Git và `sh` (Git Bash trên Windows). Hook chỉ dùng `git`, `grep`, `se
 | 2. Quy mô diff | Tổng dòng thêm+xóa của `*.cs` vượt `MAX_DIFF_LINES` (mặc định 400) | `ALLOW_LARGE_DIFF=1` |
 | 3a. Trộn code và scene/prefab | Commit có **cả** `.cs` **lẫn** `.unity`/`.prefab`. Commit chỉ có scene/prefab (và `.meta`) vẫn được phép | `ALLOW_MIXED_DIFF=1` |
 | 3b. `ProjectSettings/` | Có bất kỳ file nào trong `ProjectSettings/` trong commit | `ALLOW_SETTINGS_DIFF=1` |
-| 4. Anti-pattern C# | Dòng thêm mới chứa `Camera.main`, `FindObjectOfType(s)`, `GameObject.Find`, `FindGameObjectWithTag`, `.tag ==`, `SendMessage`/`BroadcastMessage` (cảnh báo với `Debug.Log*`) | `ALLOW_ANTIPATTERNS=1`, hoặc ghi `guardrails-ignore` trong comment cuối dòng |
+| 4. Comment mới | Dòng thêm mới (`+`) trong `.cs` chứa `//` hoặc `/*`; comment có sẵn của file cũ không bị tính. Chặn commit | `ALLOW_NEW_COMMENTS=1`, hoặc ghi `guardrails-ignore` trên dòng đó |
 
 Ví dụ: `ALLOW_SETTINGS_DIFF=1 git commit -m "..."`. Khẩn cấp (người dùng): `git commit --no-verify`.
 Thông báo lỗi nêu rõ file, lý do và cách sửa để AI agent tự đọc log và xử lý.
@@ -53,7 +87,7 @@ Hai đường dẫn này được thêm vào `.git/info/exclude` nên không hi�
 
 ## Bộ rule và skill cho AI
 Thư mục `AI~/` (Unity bỏ qua, không có `.meta`) chứa:
-- `AI~/rules/coding-standards.md`: quy tắc code (đặt tên, vòng đời, cấp phát, tách UI).
+- `AI~/rules/coding-standards.md`: quy tắc code (đặt tên, vòng đời, `NonAlloc`, cấp phát, tách UI, file tối đa 500 dòng).
 - `AI~/skills/pr-review.md`: quy trình AI tự review diff của PR.
 - `AI~/scripts/pr-check.sh`: thu thập context cho review PR.
 - `AI~/hooks/pre-commit`: hook Tầng 1.

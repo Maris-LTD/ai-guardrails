@@ -42,11 +42,12 @@ Thay `origin/main` bằng nhánh đích. Đọc hết diff, không suy đoán t�
   Còn xuất hiện = **Blocker**.
 - Đổi tên class `MonoBehaviour`/`ScriptableObject` hoặc namespace mà không có `[MovedFrom]`/giữ file+GUID cũng là Blocker.
 
-## Bước 4 - Rò rỉ sự kiện và async
-- Mỗi `+=` (event, `UnityEvent.AddListener`, `Action`) có `-=`/`RemoveListener` đối xứng ở `OnDisable`/`OnDestroy`.
-- Async/coroutine: có `CancellationToken` gắn với vòng đời object; `CancellationTokenSource` được `Cancel` + `Dispose`; không `async void` ngoài handler; không bắt `Exception` nuốt `OperationCanceledException`.
+## Bước 4 - Rò rỉ sự kiện, async và vòng đời
+- Đối xứng đăng ký/hủy: mỗi `+=` (event, `Action`) hoặc `AddListener` trong `OnEnable`/`Start` phải có `-=`/`RemoveListener` tương ứng ở `OnDisable`/`OnDestroy`.
+- Async/Tween/coroutine gắn với GameObject phải truyền `destroyCancellationToken` (hoặc `CancellationTokenSource` hủy theo vòng đời object); `CancellationTokenSource` được `Cancel` + `Dispose`; không `async void` (`MARIS006`); không bắt `Exception` nuốt `OperationCanceledException`. Tác vụ không gắn token vẫn chạy sau khi object bị hủy = Major.
 - Subscription static/singleton giữ tham chiếu tới object Unity.
 - Handle Addressables/`UnityWebRequest`/`Texture` tạo ra phải được release/dispose.
+- Không tìm object bằng chuỗi cứng ở runtime: `Transform.Find("...")`, `GameObject.Find("...")` theo đường dẫn/tên là Major; yêu cầu kéo tham chiếu qua `[SerializeField]`.
 
 ## Bước 5 - Ranh giới `.asmdef`
 - Diff `.asmdef`: reference mới có tạo vòng phụ thuộc hoặc kéo Runtime phụ thuộc Editor/Test không?
@@ -54,10 +55,15 @@ Thay `origin/main` bằng nhánh đích. Đọc hết diff, không suy đoán t�
 - Namespace mới dùng type từ assembly chưa được reference; code chuyển folder sang assembly khác làm đổi phạm vi truy cập `internal`.
 
 ## Bước 6 - Hiệu năng và anti-pattern
-- Cấp phát trong `Update`/`FixedUpdate`/`LateUpdate` (new, LINQ, nối chuỗi, boxing, lambda capture).
-- `GetComponent`, `Camera.main`, `Find*`, `SendMessage`, `.tag ==` trên đường nóng.
+Roslyn Analyzer của package đã báo `MARIS001`-`MARIS009` khi biên dịch; đối chiếu cảnh báo trong Unity Console/IDE, đừng chỉ dựa vào đó.
+- Cấp phát trong `Update`/`FixedUpdate`/`LateUpdate` (new, LINQ, nối chuỗi, boxing, lambda capture) - `MARIS003`.
+- `GetComponent*`, `Camera.main`, `FindObjectOfType*`, `SendMessage` trên đường nóng; `.tag ==` thay vì `CompareTag` (`MARIS005`).
+- Chuỗi thô cho `Animator.Set*`/`Play`/`CrossFade`, `Material.Set*` trong vòng lặp khung hình (`MARIS004`); `new WaitForSeconds` trong vòng lặp Coroutine (`MARIS007`).
+- Ưu tiên API `NonAlloc` trong hàm chạy liên tục: `Physics.RaycastNonAlloc`, `Physics.OverlapSphereNonAlloc`, `Physics2D.RaycastNonAlloc`, `GetComponents(List<T>)`. Dùng `Physics.RaycastAll`, `Physics.OverlapSphere`, `GetComponents<T>()` trả mảng mới mỗi lần gọi trong `Update`/vòng lặp = Major.
+- `public` field trong class (`MARIS002`), hàm vòng đời rỗng (`MARIS008`), `Debug.Log*` còn sót (`MARIS009`).
 - Logic nghiệp vụ lẫn trong code UI/transition.
-- File vượt 250 dòng hoặc class làm nhiều việc.
+- File vượt 500 dòng (`MARIS001`, không tính dòng trống và `using`) hoặc class làm nhiều việc.
+- Comment mới thêm vào code C# (chỉ giữ comment cũ).
 
 ## Bước 7 - Báo cáo
 Mỗi phát hiện một dòng, sắp theo mức độ:

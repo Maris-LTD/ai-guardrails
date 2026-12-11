@@ -123,52 +123,42 @@ $settings
          ALLOW_SETTINGS_DIFF=1 git commit ..."
 }
 
-scan_antipatterns() {
+scan_new_comments() {
   git -c core.quotepath=false diff --cached -U0 --no-renames --diff-filter=AM -- '*.cs' | awk '
-    function hit(level, hint) {
-      printf "%s: %s:%d: %s  ->  %s\n", level, file, current, hint, substr(trimmed, 1, 100)
-    }
     /^\+\+\+ / { file = substr($0, 7); sub(/\t.*$/, "", file); next }
     /^@@ / { s = $3; sub(/^\+/, "", s); split(s, parts, ","); number = parts[1] + 0; next }
     /^\+/ {
       current = number
       number++
       text = substr($0, 2)
-      trimmed = text
-      sub(/^[ \t]+/, "", trimmed)
-      if (substr(trimmed, 1, 2) == "//") next
       if (index(text, "guardrails-ignore") > 0) next
-      if (text ~ /Camera\.main/) hit("E", "Camera.main: cache the Camera in Awake/Start or use a [SerializeField] reference")
-      if (text ~ /FindObjects?OfType/) hit("E", "FindObjectOfType/FindObjectsOfType: scans the whole scene; inject a reference or use a registry")
-      if (text ~ /GameObject\.Find[ \t]*\(/) hit("E", "GameObject.Find: string lookup; use a [SerializeField] reference")
-      if (text ~ /FindGameObjects?WithTag/) hit("E", "FindGameObjectWithTag: use a [SerializeField] reference or a registry")
-      if (text ~ /\.tag[ \t]*[!=]=/) hit("E", "tag comparison allocates a string; use CompareTag(...)")
-      if (text ~ /(SendMessage|BroadcastMessage)[ \t]*\(/) hit("E", "SendMessage/BroadcastMessage use reflection; call a typed method or event")
-      if (text ~ /Debug\.Log(Warning|Error)?[ \t]*\(/) hit("W", "leftover debug logging; remove it unless explicitly requested")
+      stripped = text
+      gsub(/@?"([^"\\]|\\.)*"/, "\"\"", stripped)
+      gsub(/'"'"'([^'"'"'\\]|\\.)+'"'"'/, "'"'"'x'"'"'", stripped)
+      if (stripped ~ /\/\// || stripped ~ /\/\*/) {
+        trimmed = text
+        sub(/^[ \t]+/, "", trimmed)
+        printf "  %s:%d: %s\n", file, current, substr(trimmed, 1, 100)
+      }
     }
   '
 }
 
-check_antipatterns() {
-  [ "$ALLOW_ANTIPATTERNS" = "1" ] && return 0
-  hits=$(scan_antipatterns)
+check_new_comments() {
+  [ "$ALLOW_NEW_COMMENTS" = "1" ] && return 0
+  hits=$(scan_new_comments)
   [ -n "$hits" ] || return 0
 
-  errors=$(printf '%s\n' "$hits" | grep '^E: ' | sed 's/^E: /  /')
-  warnings=$(printf '%s\n' "$hits" | grep '^W: ' | sed 's/^W: /  /')
+  message="Added lines containing comments:
+$hits
 
-  if [ -n "$warnings" ]; then
-    warn "debug logging added in C# code" "$warnings"
-  fi
+  Why: project rule - do not add comments to C# code; keep existing comments untouched.
+       Express intent through clear names instead.
+  Fix: delete the new comment text, then git add the files again.
+       For a justified exception put  guardrails-ignore  on that line, or re-run with:
+         ALLOW_NEW_COMMENTS=1 git commit ..."
 
-  if [ -n "$errors" ]; then
-    block "known C# anti-patterns in added lines" "$errors
-
-  Fix: rewrite the flagged lines as suggested, then git add the files again.
-       For a justified exception append the marker  guardrails-ignore  in a trailing
-       comment on that line, or re-run with:
-         ALLOW_ANTIPATTERNS=1 git commit ..."
-  fi
+  block "new comments added to C# code" "$message"
 }
 
 [ -n "$(staged_files)" ] || exit 0
@@ -177,7 +167,7 @@ check_meta_pairs
 check_diff_size
 check_mixed_diff
 check_project_settings
-check_antipatterns
+check_new_comments
 
 if [ "$FAILED" -ne 0 ]; then
   printf '\n[ai-guardrails] Commit rejected. Fix the issues above, git add the result and commit again.\n' >&2
