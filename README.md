@@ -1,6 +1,6 @@
 # Maris AI Guardrails
 
-Bộ công cụ UPM (`com.maris.ai-guardrails`, v0.3.0, Unity 2022.3+) kiểm soát chất lượng code do AI sinh ra, gồm Roslyn Analyzer cộng hai tầng kiểm tra và không thêm code vào Runtime của dự án host.
+Bộ công cụ UPM (`com.maris.ai-guardrails`, v0.4.0, Unity 2022.3+) kiểm soát chất lượng code do AI sinh ra, gồm Roslyn Analyzer cộng hai tầng kiểm tra và không thêm code vào Runtime của dự án host.
 
 | Tầng | Khi nào | Chạy bằng | Mục đích |
 |---|---|---|---|
@@ -77,6 +77,32 @@ Thông báo lỗi nêu rõ file, lý do và cách sửa để AI agent tự đ�
    - Terminal, tại thư mục gốc dự án: `sh <package>/AI~/scripts/pr-check.sh [--skip-unity] [nhánh-gốc]` (`--skip-unity` đọc kết quả từ `Temp/maris-validator-report.txt`; log batchmode ở `Temp/maris-validator.log`). Script cảnh báo `[SerializeField]` bị đổi tên/xóa mà prefab/scene không đổi theo, thay đổi `.asmdef`, dependency mới; nếu Editor đang đóng và có `UNITY_EDITOR_PATH` (hoặc Unity Hub mặc định) thì tự chạy validator ở `-batchmode -nographics -quit`; nếu Editor đang mở thì chỉ hướng dẫn chạy trong Editor, không treo tiến trình.
 2. Cả hai cách ghi kết quả vào `Temp/maris-pr-review-context.md`.
 3. Mở Claude Code trong dự án và chạy `/pr-review`.
+4. `/pr-review` ghi `Temp/maris-pr-review-report.json` và in tóm tắt ra chat. Mở `Tools > Maris AI Guardrails > Review Dashboard` để xem trực quan; cửa sổ tự làm mới khi file đổi, nút `Prepare Context` gọi lại bước 1.
+
+### 5 trụ cột review
+| Trụ cột | Khóa JSON | Nội dung |
+|---|---|---|
+| Guided Walkthrough | `walkthrough` | Thứ tự đọc file (Data -> Core -> UI), `before`/`after` của hành vi, sơ đồ Mermaid nếu luồng đổi |
+| Risk Triage | `riskTriage` | Vùng `Red`/`Yellow`/`Green` kèm file, dòng, lý do. Đỏ: đổi state, đăng ký/hủy sự kiện, thứ tự async/Tween, công thức gameplay, sửa `.asmdef`, mọi giá trị `AIInvented` |
+| Numbers & Logic Provenance | `provenance` | Mọi hằng số/công thức/ngưỡng/luật mới và nguồn: `Codebase`, `AssetConfig`, `SpecPrompt`, `AIInvented` |
+| Implicit Assumption Audit | `assumptions` | Giả định ngầm và kịch bản làm nó gãy |
+| Blast Radius | `blastRadius` | Script đổi -> `.prefab`/`.unity` đang gắn script đó |
+
+Blast Radius lấy GUID từ `.cs.meta` rồi tìm `guid: <GUID>` trong text YAML của mọi `.prefab`/`.unity` dưới `Assets/` (không dùng `AssetDatabase`). Menu Unity dùng `BlastRadiusScanner` (C#); `pr-check.sh` chạy từ terminal dùng `grep` cho cùng kết quả. Cần `Asset Serialization = Force Text`; file nhị phân bị bỏ qua và được ghi chú. Chỉ tính script gắn trực tiếp, không lần theo Prefab Variant hay `.asset`.
+
+### Review Dashboard
+| Tab | Nội dung |
+|---|---|
+| Overview & Flow | Tóm tắt, Behavioral Delta, sơ đồ Mermaid vẽ offline (`Diagram`/`Raw Text`, `Copy Mermaid`, `Render Local mmdc`), thứ tự đọc file (`.unity`/`.prefab` được ping thay vì mở) |
+| Risk Zones | Lọc Đỏ/Vàng/Xanh; bấm mục để mở IDE tại đúng dòng |
+| Numbers & Logic Provenance | Bảng nguồn gốc, tô đỏ `AIInvented`, bộ lọc chỉ `AIInvented`, bấm để nhảy tới dòng |
+| Assumptions & Blast Radius | Giả định dễ gãy; bấm đường dẫn Prefab/Scene để ping, nút `Open` để mở asset; script không bị prefab/scene nào gắn được gom vào một foldout |
+
+#### Sơ đồ Mermaid offline
+Sơ đồ được parse và vẽ ngay trong Editor bằng `GUI`/`Handles`, không gọi API ngoài hay mở URL nên mã nguồn nội bộ không rời máy. Hỗ trợ:
+- `sequenceDiagram`: `participant Alias as TênClass`, mũi tên `->>` `-->>` `->` `-->`, `alt`/`opt`/`loop`/`else`/`end`, `Note over`. Participant trùng tên file `.cs` trong dự án thì bấm để mở file.
+- `flowchart TD`/`LR`: node `A[Nhãn]`/`A{Nhãn}`/`A(Nhãn)`, cạnh `-->`, `-->|nhãn|`, `-.->`.
+Cú pháp khác hiện thông báo và xem được ở `Raw Text`. Nút `Render Local mmdc` chỉ hiện khi `mmdc` (mermaid-cli cài cục bộ) có trong `PATH`; nó chạy tiến trình cục bộ và ghi `Temp/maris-diagram.png`.
 
 ## Tự động đồng bộ rule/skill cho AI (`AISync`)
 Khi Unity nạp script, `AISync` so hash nội dung `AI~/` với `Library/MarisAIGuardrails.sync.hash` và chỉ chép lại khi package đổi nội dung (hoặc file đích bị mất):
@@ -88,7 +114,7 @@ Hai đường dẫn này được thêm vào `.git/info/exclude` nên không hi�
 ## Bộ rule và skill cho AI
 Thư mục `AI~/` (Unity bỏ qua, không có `.meta`) chứa:
 - `AI~/rules/coding-standards.md`: quy tắc code (đặt tên, vòng đời, `NonAlloc`, cấp phát, tách UI, file tối đa 500 dòng).
-- `AI~/skills/pr-review.md`: quy trình AI tự review diff của PR.
+- `AI~/skills/pr-review.md`: quy trình AI tự review diff của PR (5 trụ cột, ghi `Temp/maris-pr-review-report.json`).
 - `AI~/scripts/pr-check.sh`: thu thập context cho review PR.
 - `AI~/hooks/pre-commit`: hook Tầng 1.
 

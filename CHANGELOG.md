@@ -4,6 +4,21 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-11
+
+### Added
+- `BlastRadiusScanner`: maps each `.cs` changed in the PR to the `.prefab`/`.unity` files that attach it, by reading the script GUID from its `.meta` and scanning the YAML text of `Assets/` (no `AssetDatabase.LoadAllAssetsAtPath`).
+- `Temp/maris-pr-review-context.md` has a `## Blast Radius (Affected Prefabs & Scenes)` section, produced by `BlastRadiusScanner` from the Unity menu and by an equivalent `grep` scan in `pr-check.sh` from the terminal.
+- `pr-review` skill: five review pillars (Guided Walkthrough, Risk Triage, Numbers & Logic Provenance Audit, Implicit Assumption Audit, Blast Radius) written to `Temp/maris-pr-review-report.json`, with a short summary in chat. Every `AIInvented` value is also a `Red` risk.
+- `Tools > Maris AI Guardrails > Review Dashboard`: reads the report and refreshes when it changes; behavioral delta, Mermaid text with Copy, reading order, Red/Yellow/Green risk filter, provenance table highlighting `AIInvented`, assumptions and affected prefabs/scenes. Items jump to the code line or ping/open the asset. `Prepare Context` button calls `PRReviewHelper.Prepare()`.
+
+- Offline Mermaid renderer (`MermaidDiagramRenderer`, `MermaidParser`) draws `sequenceDiagram` (participants, `->>`/`-->>`/`->`/`-->`, `alt`/`else`/`end`, `Note over`) and `flowchart TD`/`LR` with `GUI`/`Handles`; no network calls. A participant named like a project `.cs` file opens that file. Overview toolbar: `Diagram / Raw Text`, `Copy Mermaid`, and `Render Local mmdc` (shown only when `mmdc` is on `PATH`; writes `Temp/maris-diagram.png`).
+
+### Changed
+- `PRReviewHelper` passes the scanner result to `pr-check.sh` through `MARIS_BLAST_RADIUS_FILE`; `pr-check.sh` falls back to its own scan when the variable is unset.
+- Dashboard: scripts with no prefab/scene reference are grouped in a foldout; Reading Order pings `.unity`/`.prefab` entries instead of opening them in the IDE; a warning shows when an `AIInvented` provenance item has no matching `Red` risk.
+- `pr-review` skill: Mermaid syntax constraints for the offline renderer; `provenance` is written before `riskTriage`, and only `AIInvented` items become `Red` risks.
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

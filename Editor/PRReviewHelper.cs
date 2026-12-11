@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using Maris.AIGuardrails.Editor.Analyzers;
 using Maris.AIGuardrails.Editor.Validators;
 using UnityEditor;
 using UnityEngine;
@@ -17,6 +18,8 @@ namespace Maris.AIGuardrails.Editor
         private const string DialogTitle = "Maris AI Guardrails";
         private const string ReportFileName = "maris-validator-report.txt";
         private const string ContextFileName = "maris-pr-review-context.md";
+        private const string BlastRadiusFileName = "maris-blast-radius.md";
+        private const string BlastRadiusEnvironmentVariable = "MARIS_BLAST_RADIUS_FILE";
 
         [MenuItem(MenuPath)]
         public static void Prepare()
@@ -42,7 +45,8 @@ namespace Maris.AIGuardrails.Editor
             Directory.CreateDirectory(tempDirectory);
             File.WriteAllText(Path.Combine(tempDirectory, ReportFileName), report.ToString(), new UTF8Encoding(false));
 
-            var output = RunScript(root, script.Replace('\\', '/'));
+            var blastRadiusFile = WriteBlastRadius(root, tempDirectory);
+            var output = RunScript(root, script.Replace('\\', '/'), blastRadiusFile);
             if (output == null)
             {
                 return;
@@ -52,7 +56,25 @@ namespace Maris.AIGuardrails.Editor
                 + Path.Combine(tempDirectory, ContextFileName) + "\n" + output + "Run /pr-review in Claude Code.");
         }
 
-        private static string RunScript(string workingDirectory, string script)
+        private static string WriteBlastRadius(string root, string tempDirectory)
+        {
+            var path = Path.Combine(tempDirectory, BlastRadiusFileName);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+
+            var result = BlastRadiusScanner.ScanChangedScripts(root);
+            if (result == null)
+            {
+                return null;
+            }
+
+            File.WriteAllText(path, BlastRadiusScanner.ToMarkdown(result), new UTF8Encoding(false));
+            return path;
+        }
+
+        private static string RunScript(string workingDirectory, string script, string blastRadiusFile)
         {
             var checkedPaths = new List<string>();
             var shell = ResolveShellExecutable(checkedPaths);
@@ -72,6 +94,11 @@ namespace Maris.AIGuardrails.Editor
                 RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8
             };
+
+            if (blastRadiusFile != null)
+            {
+                startInfo.EnvironmentVariables[BlastRadiusEnvironmentVariable] = blastRadiusFile.Replace('\\', '/');
+            }
 
             if (Application.platform == RuntimePlatform.WindowsEditor)
             {

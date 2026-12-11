@@ -1,6 +1,6 @@
 ---
 name: pr-review
-description: Review the diff of the current branch against its base before merging a Unity PR. Checks asset integrity, renamed [SerializeField] fields, event/async leaks, asmdef boundaries and performance anti-patterns, and ends with APPROVE or REQUEST CHANGES. Use for /pr-review or when asked to review a PR.
+description: Review the diff of the current branch against its base before merging a Unity PR. Checks asset integrity, blast radius, risk triage, number/logic provenance, implicit assumptions, renamed [SerializeField] fields, event/async leaks, asmdef boundaries and performance anti-patterns, and writes Temp/maris-pr-review-report.json for the Review Dashboard, then ends with APPROVE or REQUEST CHANGES. Use for /pr-review or when asked to review a PR.
 ---
 
 # Skill: PR Review (AI tự review diff trước khi merge)
@@ -8,7 +8,7 @@ description: Review the diff of the current branch against its base before mergi
 Mục tiêu: tìm lỗi gây hỏng dữ liệu Unity, rò rỉ và vi phạm kiến trúc trong diff của một PR. Chỉ báo lỗi có bằng chứng trong diff; không sửa code khi đang review.
 
 ## Bước 0 - Đọc context có sẵn
-`Temp/` nằm trong `.gitignore` nên `git`/`grep` không thấy file. Đọc trực tiếp bằng đường dẫn cụ thể `<thư mục gốc dự án>/Temp/maris-pr-review-context.md` (công cụ đọc file, không dùng `git grep`). File do `pr-check.sh` hoặc menu `Prepare PR Review` tạo, gồm cảnh báo rủi ro, kết quả validator, danh sách file đổi và diff của file code/cấu hình (`.prefab`/`.unity`/`.asset`/`.meta` chỉ được liệt kê, không kèm diff). Mục validator chia hai nhóm:
+`Temp/` nằm trong `.gitignore` nên `git`/`grep` không thấy file. Đọc trực tiếp bằng đường dẫn cụ thể `<thư mục gốc dự án>/Temp/maris-pr-review-context.md` (công cụ đọc file, không dùng `git grep`). File do `pr-check.sh` hoặc menu `Prepare PR Review` tạo, gồm cảnh báo rủi ro, kết quả validator, mục `## Blast Radius (Affected Prefabs & Scenes)` (script đổi -> prefab/scene gắn script đó), danh sách file đổi và diff của file code/cấu hình (`.prefab`/`.unity`/`.asset`/`.meta` chỉ được liệt kê, không kèm diff). Mục validator chia hai nhóm:
 - `Issues trong file thuộc PR`: luôn là lỗi của PR.
 - `Issues có sẵn (ngoài PR)` (`Pre-existing issues outside PR`): mặc định không tính cho PR. Ngoại lệ: nếu lỗi liên quan tới class hoặc `[SerializeField]` vừa bị đổi tên/xóa trong diff `.cs` của PR (đối chiếu tên field/class trong thông báo lỗi với dòng `-` của diff) thì vẫn tính là lỗi do PR gây ra, mức Blocker.
 Cảnh báo `mixed PR` nghĩa là PR trộn `.cs` với scene/prefab: kiểm tra thay đổi scene/prefab có chủ đích và có lý do trong mô tả PR. Diff dài quá giới hạn sẽ bị cắt, file ghi rõ và cách đọc phần còn lại.
@@ -65,9 +65,39 @@ Roslyn Analyzer của package đã báo `MARIS001`-`MARIS009` khi biên dịch; 
 - File vượt 500 dòng (`MARIS001`, không tính dòng trống và `using`) hoặc class làm nhiều việc.
 - Comment mới thêm vào code C# (chỉ giữ comment cũ).
 
-## Bước 7 - Báo cáo
+## Bước 7 - Phân tích 5 trụ cột và ghi JSON
+Dùng toàn bộ phát hiện từ bước 2-6 cộng đọc diff để điền 5 phần. Ghi file `<thư mục gốc dự án>/Temp/maris-pr-review-report.json` (UTF-8, JSON hợp lệ, ghi đè file cũ) bằng công cụ ghi file. Đường dẫn `file` tương đối gốc dự án, dùng `/`; `line` là số nguyên (số dòng trong file sau thay đổi, `1` nếu không xác định). Không thêm khóa ngoài schema.
+
+```json
+{
+  "walkthrough": {
+    "summary": "1-3 câu: PR làm gì",
+    "readingOrder": [{ "order": 1, "layer": "Data|Core|UI", "file": "Assets/...", "note": "vì sao đọc ở bước này" }],
+    "behavioralDelta": [{ "area": "tên hành vi", "before": "trước PR", "after": "sau PR" }],
+    "mermaid": "sequenceDiagram\n  participant Svc as WelcomeBackService\n  participant Ui as HomeEntryStep\n  Ui->>Svc: Claim(tier)\n  Svc-->>Ui: kết quả (chuỗi rỗng nếu luồng xử lý không đổi)"
+  },
+  "riskTriage": [{ "level": "Red|Yellow|Green", "file": "", "line": 1, "title": "", "reason": "" }],
+  "provenance": [{ "item": "", "file": "", "line": 1, "sourceType": "Codebase|AssetConfig|SpecPrompt|AIInvented", "sourceDetail": "" }],
+  "assumptions": [{ "assumption": "", "breakScenario": "", "file": "", "line": 1 }],
+  "blastRadius": [{ "script": "Assets/...cs", "affectedAssets": ["Assets/...prefab", "Assets/...unity"] }]
+}
+```
+
+1. `walkthrough`: `readingOrder` theo luồng phụ thuộc: Data/Interface (`layer` = `Data`) -> Core Logic (`Core`) -> UI Glue (`UI`). `behavioralDelta` mô tả hành vi quan sát được, không mô tả dòng code. `mermaid` chỉ điền khi luồng xử lý/state đổi, xuống dòng bằng `\n`, không bọc code fence. Dashboard vẽ offline trong Unity Editor nên chỉ dùng cú pháp sau (loại khác chỉ xem được ở tab Raw Text):
+   - Ưu tiên `sequenceDiagram`: khai báo `participant <Alias> as <ClassName>` với `ClassName` đúng tên class/file `.cs` trong dự án (khớp tên thì bấm vào hộp participant sẽ mở file), alias không có khoảng trắng. Mũi tên `->>`, `-->>`, `->`, `-->` kèm nhãn `: tên phương thức hoặc hành động`; nhóm bằng `alt`/`opt`/`loop`/`else`/`end`; ghi chú bằng `Note over A,B: ...`.
+   - Hoặc `flowchart TD` / `flowchart LR`: node `A[Nhãn]`, `A{Điều kiện}`, `A(Nhãn)`, cạnh `A --> B`, `A -->|nhãn| B`, `A -.-> B`. Không dùng `subgraph`, `style`, `click`.
+   - Không dùng `stateDiagram`, `classDiagram`, `gantt`; tối đa khoảng 12 participant/node và 25 mũi tên/cạnh để sơ đồ đọc được.
+2. `riskTriage`: mức `Red` bắt buộc cho: thay đổi state, đăng ký/hủy sự kiện, thứ tự async/Tween, công thức gameplay, sửa `.asmdef`, và các mục `[AIInvented]` rút từ `provenance` (xem mục 3). `Yellow`: logic nghiệp vụ khác, thay đổi serialize/prefab, API công khai đổi. `Green`: đổi tên, format, refactor an toàn, test. Mỗi mức có `title` ngắn và `reason` nêu bằng chứng trong diff.
+3. `provenance` (lập TRƯỚC `riskTriage`): liệt kê MỌI con số/hằng số, công thức/ngưỡng điều kiện, luật logic mới hoặc sửa trong diff (dòng `+`). `sourceType`: `Codebase` (`sourceDetail` = `file:line` nơi giá trị tồn tại), `AssetConfig` (đường dẫn asset/ScriptableObject chứa giá trị), `SpecPrompt` (trích đúng yêu cầu của người dùng/mô tả PR), `AIInvented` (không tìm được nguồn; ghi rõ "AI tự ước lượng" và lý do chọn). Không đoán nguồn: không chứng minh được thì dùng `AIInvented`. Sau khi chốt danh sách này, chỉ các mục `AIInvented` được chuyển sang `riskTriage`: mỗi mục `AIInvented` đúng một mục `Red` có cùng `file` và `line`, `title` bắt đầu bằng `[AIInvented] `. Mục `Codebase`/`AssetConfig`/`SpecPrompt` không đưa vào `riskTriage` chỉ vì là số liệu. Dashboard cảnh báo khi một `AIInvented` không có mục `Red` cùng `file`/`line`, nên số lượng hai tab phải khớp.
+4. `assumptions`: giả định ngầm của code mới (thứ tự gọi, non-null, một instance, thread, thứ tự khởi tạo, dữ liệu prefab) kèm `breakScenario` cụ thể khiến nó gãy.
+5. `blastRadius`: chép từ mục Blast Radius của context, mỗi script đổi một phần tử; script không bị prefab/scene nào gắn thì `affectedAssets` rỗng. Thiếu mục này trong context thì để mảng rỗng và nói rõ trong tóm tắt.
+
+Phần nào không có dữ liệu thì để mảng rỗng (`mermaid` rỗng). Mở `Tools > Maris AI Guardrails > Review Dashboard` để người review xem trực quan; dashboard tự làm mới khi file đổi.
+
+## Bước 8 - Báo cáo
 Mỗi phát hiện một dòng, sắp theo mức độ:
 ```
 [Blocker|Major|Minor] path/to/File.cs:LINE - vấn đề (bằng chứng ngắn) -> cách sửa đề xuất
 ```
 Kết luận cuối: `APPROVE` (không còn Blocker/Major) hoặc `REQUEST CHANGES` kèm danh sách Blocker/Major. Nêu rõ phần nào chưa kiểm tra được (ví dụ không chạy được Unity Editor).
+In bản tóm tắt gọn ra chat: số mục Red/Yellow/Green, số mục `AIInvented`, số prefab/scene bị ảnh hưởng và đường dẫn file JSON đã ghi.

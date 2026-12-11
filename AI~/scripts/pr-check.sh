@@ -1,5 +1,6 @@
 #!/bin/sh
 # Usage: sh pr-check.sh [--skip-unity] [base-branch]   (run from the Unity project root)
+# Env: MARIS_BLAST_RADIUS_FILE = precomputed blast radius markdown (set by the Unity menu); otherwise computed here with grep.
 
 OUT_DIR="Temp"
 OUT="$OUT_DIR/maris-pr-review-context.md"
@@ -134,6 +135,49 @@ find_unity() {
 git -c core.quotepath=false diff --relative "$RANGE" -- '*.cs' '*.asmdef' '*.json' '*.shader' '*.hlsl' '*.uss' '*.uxml' > "$WORK/code.diff"
 CODE_DIFF_LINES="$(wc -l < "$WORK/code.diff" | tr -d ' ')"
 
+blast_radius() {
+  awk -F'\t' '$1 ~ /^[AMRC]/ && $NF ~ /\.cs$/ { print $NF }' "$WORK/names.txt" | sort -u > "$WORK/changed_cs.txt"
+  : > "$WORK/guid_map.txt"
+  : > "$WORK/guid_patterns.txt"
+  : > "$WORK/guid_hits.txt"
+  while IFS= read -r cs; do
+    [ -f "$cs" ] && [ -f "$cs.meta" ] || continue
+    guid="$(sed -n 's/^guid:[ ]*//p' "$cs.meta" | head -n 1 | tr -d '\r ')"
+    [ -n "$guid" ] || continue
+    printf '%s\t%s\n' "$guid" "$cs" >> "$WORK/guid_map.txt"
+    printf 'guid: %s\n' "$guid" >> "$WORK/guid_patterns.txt"
+  done < "$WORK/changed_cs.txt"
+  if [ ! -s "$WORK/guid_map.txt" ]; then
+    echo "No changed .cs files in this PR."
+    return
+  fi
+  grep -rHoF -f "$WORK/guid_patterns.txt" --include='*.prefab' --include='*.unity' Assets 2>/dev/null | sort -u > "$WORK/guid_hits.txt"
+  awk -F'\t' '
+    NR == FNR { n++; guid[n] = $1; script[n] = $2; next }
+    { hits[++h] = $0 }
+    END {
+      print "Scanned prefab/scene files for the GUID of each changed script."
+      for (i = 1; i <= n; i++) {
+        print "- `" script[i] "`"
+        found = 0
+        for (k = 1; k <= h; k++) {
+          line = hits[k]
+          if (substr(line, length(line) - 31) == guid[i]) {
+            print "  - `" substr(line, 1, length(line) - 39) "`"
+            found = 1
+          }
+        }
+        if (!found) print "  - (no prefab/scene references this script)"
+      }
+    }' "$WORK/guid_map.txt" "$WORK/guid_hits.txt"
+}
+
+if [ -n "$MARIS_BLAST_RADIUS_FILE" ] && [ -s "$MARIS_BLAST_RADIUS_FILE" ]; then
+  cp "$MARIS_BLAST_RADIUS_FILE" "$WORK/blast_radius.md"
+else
+  blast_radius > "$WORK/blast_radius.md"
+fi
+
 REPORT="$OUT_DIR/maris-validator-report.txt"
 LOG="$OUT_DIR/maris-validator.log"
 VALIDATION="Not run."
@@ -207,6 +251,9 @@ fi
       for (k = 1; k <= b; k++) print outpr[k]
       if (b > 0) print "(Not in files changed by this PR; see pr-review.md for when they still count.)"
     }'
+  echo
+  echo "## Blast Radius (Affected Prefabs & Scenes)"
+  cat "$WORK/blast_radius.md"
   echo
   echo "## Changed files"
   echo '```'
