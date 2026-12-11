@@ -1,0 +1,14 @@
+{
+  "name": "com.maris.ai-guardrails",
+  "displayName": "Maris AI Guardrails",
+  "version": "0.1.0",
+  "unity": "2022.3",
+  "description": "Two-tier quality guardrails for AI-generated code in Unity projects: a fast CLI pre-commit hook and an Editor/batchmode asset reference validator, plus rules and review skills for AI agents.",
+  "keywords": [
+    "ai",
+    "guardrails",
+    "git-hooks",
+    "validation",
+    "code-review"
+  ]
+}

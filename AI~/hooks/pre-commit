@@ -1,0 +1,188 @@
+#!/bin/sh
+MARIS_AI_GUARDRAILS_HOOK=1
+
+MAX_DIFF_LINES="${MAX_DIFF_LINES:-400}"
+CS_PATTERN='(^|/)Assets/.*\.cs$'
+FAILED=0
+NL='
+'
+
+git rev-parse --git-dir >/dev/null 2>&1 || exit 0
+
+case "$MAX_DIFF_LINES" in
+  ''|*[!0-9]*) MAX_DIFF_LINES=400 ;;
+esac
+
+staged_files() {
+  git -c core.quotepath=false diff --cached --name-only --no-renames ${1:+--diff-filter="$1"}
+}
+
+index_has() {
+  git --literal-pathspecs ls-files --error-unmatch -- "$1" >/dev/null 2>&1
+}
+
+block() {
+  FAILED=1
+  printf '\n[ai-guardrails] BLOCKED - %s\n' "$1" >&2
+  printf '%s\n' "$2" >&2
+}
+
+warn() {
+  printf '\n[ai-guardrails] WARNING - %s\n' "$1" >&2
+  printf '%s\n' "$2" >&2
+}
+
+check_meta_pairs() {
+  added_cs=$(staged_files A | grep -E "$CS_PATTERN")
+  deleted_cs=$(staged_files D | grep -E "$CS_PATTERN")
+  missing=""
+  leftover=""
+
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    index_has "$file.meta" || missing="$missing  - $file.meta$NL"
+  done <<EOF
+$added_cs
+EOF
+
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    if index_has "$file.meta"; then
+      leftover="$leftover  - $file.meta$NL"
+    fi
+  done <<EOF
+$deleted_cs
+EOF
+
+  if [ -n "$missing" ]; then
+    block "new .cs file(s) staged without their .cs.meta file" "Missing .meta (not staged and not tracked):
+$missing
+  Why: Unity identifies assets by the GUID stored in .meta. A .cs without its .meta gets
+       a new random GUID on every machine and breaks every reference to it.
+  Fix: do NOT write a .meta by hand. Let Unity import the file (focus the Editor, or run it
+       with -batchmode -quit), then stage the generated file:
+         git add <file>.cs.meta"
+  fi
+
+  if [ -n "$leftover" ]; then
+    block "deleted .cs file(s) still have a tracked .cs.meta file" "Orphan .meta files:
+$leftover
+  Why: a .meta without its asset is dead weight and can resurrect a stale GUID.
+  Fix: remove them in the same commit:
+         git rm --cached <file>.cs.meta   (and delete the file from disk)"
+  fi
+}
+
+check_diff_size() {
+  [ "$ALLOW_LARGE_DIFF" = "1" ] && return 0
+  changed=$(git diff --cached --numstat --no-renames -- '*.cs' | awk '$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ { total += $1 + $2 } END { print total + 0 }')
+  [ "$changed" -gt "$MAX_DIFF_LINES" ] || return 0
+
+  biggest=$(git diff --cached --numstat --no-renames -- '*.cs' | awk '$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ { printf "%d\t%s\n", $1 + $2, $3 }' | sort -rn | head -5 | awk -F '\t' '{ printf "  - %s (%s lines)\n", $2, $1 }')
+  block "staged C# diff is too large ($changed changed lines, limit $MAX_DIFF_LINES)" "Largest files:
+$biggest
+
+  Why: big AI-generated diffs cannot be reviewed reliably and hide regressions.
+  Fix: split the work into smaller commits (git reset, then git add -p / git add <files>).
+       If the size is intentional and the user approved it, re-run with:
+         ALLOW_LARGE_DIFF=1 git commit ..."
+}
+
+check_mixed_diff() {
+  [ "$ALLOW_MIXED_DIFF" = "1" ] && return 0
+  staged=$(staged_files)
+  printf '%s\n' "$staged" | grep -qE '\.cs$' || return 0
+  scenes=$(printf '%s\n' "$staged" | grep -E '\.unity$|\.prefab$' | sed 's/^/  - /')
+  [ -n "$scenes" ] || return 0
+
+  block "C# code is mixed with scene / prefab changes in one commit" "Scene/prefab files staged together with .cs files:
+$scenes
+
+  Why: Unity rewrites scene/prefab YAML wholesale; mixed with code it hides accidental
+       edits and makes the commit impossible to review or revert cleanly.
+  Fix: split into two commits. Commit the code first:
+         git restore --staged <scene-or-prefab-path>
+       then commit the .unity/.prefab changes (with their .meta) on their own.
+       If the mix is intentional (ask the user first), re-run with:
+         ALLOW_MIXED_DIFF=1 git commit ..."
+}
+
+check_project_settings() {
+  [ "$ALLOW_SETTINGS_DIFF" = "1" ] && return 0
+  settings=$(staged_files | grep -E '(^|/)ProjectSettings/' | sed 's/^/  - /')
+  [ -n "$settings" ] || return 0
+
+  block "ProjectSettings files are staged" "Protected files:
+$settings
+
+  Why: ProjectSettings changes affect every developer and build; accidental edits
+       (often by Unity re-serializing) cause silent behaviour changes.
+  Fix: if the change is NOT intentional, unstage and revert it:
+         git restore --staged <path> && git checkout -- <path>
+       If it IS intentional (ask the user first), re-run with:
+         ALLOW_SETTINGS_DIFF=1 git commit ..."
+}
+
+scan_antipatterns() {
+  git -c core.quotepath=false diff --cached -U0 --no-renames --diff-filter=AM -- '*.cs' | awk '
+    function hit(level, hint) {
+      printf "%s: %s:%d: %s  ->  %s\n", level, file, current, hint, substr(trimmed, 1, 100)
+    }
+    /^\+\+\+ / { file = substr($0, 7); sub(/\t.*$/, "", file); next }
+    /^@@ / { s = $3; sub(/^\+/, "", s); split(s, parts, ","); number = parts[1] + 0; next }
+    /^\+/ {
+      current = number
+      number++
+      text = substr($0, 2)
+      trimmed = text
+      sub(/^[ \t]+/, "", trimmed)
+      if (substr(trimmed, 1, 2) == "//") next
+      if (index(text, "guardrails-ignore") > 0) next
+      if (text ~ /Camera\.main/) hit("E", "Camera.main: cache the Camera in Awake/Start or use a [SerializeField] reference")
+      if (text ~ /FindObjects?OfType/) hit("E", "FindObjectOfType/FindObjectsOfType: scans the whole scene; inject a reference or use a registry")
+      if (text ~ /GameObject\.Find[ \t]*\(/) hit("E", "GameObject.Find: string lookup; use a [SerializeField] reference")
+      if (text ~ /FindGameObjects?WithTag/) hit("E", "FindGameObjectWithTag: use a [SerializeField] reference or a registry")
+      if (text ~ /\.tag[ \t]*[!=]=/) hit("E", "tag comparison allocates a string; use CompareTag(...)")
+      if (text ~ /(SendMessage|BroadcastMessage)[ \t]*\(/) hit("E", "SendMessage/BroadcastMessage use reflection; call a typed method or event")
+      if (text ~ /Debug\.Log(Warning|Error)?[ \t]*\(/) hit("W", "leftover debug logging; remove it unless explicitly requested")
+    }
+  '
+}
+
+check_antipatterns() {
+  [ "$ALLOW_ANTIPATTERNS" = "1" ] && return 0
+  hits=$(scan_antipatterns)
+  [ -n "$hits" ] || return 0
+
+  errors=$(printf '%s\n' "$hits" | grep '^E: ' | sed 's/^E: /  /')
+  warnings=$(printf '%s\n' "$hits" | grep '^W: ' | sed 's/^W: /  /')
+
+  if [ -n "$warnings" ]; then
+    warn "debug logging added in C# code" "$warnings"
+  fi
+
+  if [ -n "$errors" ]; then
+    block "known C# anti-patterns in added lines" "$errors
+
+  Fix: rewrite the flagged lines as suggested, then git add the files again.
+       For a justified exception append the marker  guardrails-ignore  in a trailing
+       comment on that line, or re-run with:
+         ALLOW_ANTIPATTERNS=1 git commit ..."
+  fi
+}
+
+[ -n "$(staged_files)" ] || exit 0
+
+check_meta_pairs
+check_diff_size
+check_mixed_diff
+check_project_settings
+check_antipatterns
+
+if [ "$FAILED" -ne 0 ]; then
+  printf '\n[ai-guardrails] Commit rejected. Fix the issues above, git add the result and commit again.\n' >&2
+  printf '[ai-guardrails] Emergency bypass (human only): git commit --no-verify\n\n' >&2
+  exit 1
+fi
+
+exit 0
