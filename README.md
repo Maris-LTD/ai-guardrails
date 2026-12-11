@@ -1,6 +1,6 @@
 # Maris AI Guardrails
 
-Bộ công cụ UPM (`com.maris.ai-guardrails`, v0.4.0, Unity 2022.3+) kiểm soát chất lượng code do AI sinh ra, gồm Roslyn Analyzer cộng hai tầng kiểm tra và không thêm code vào Runtime của dự án host.
+Bộ công cụ UPM (`com.maris.ai-guardrails`, v0.4.1, Unity 2022.3+) kiểm soát chất lượng code do AI sinh ra, gồm Roslyn Analyzer cộng hai tầng kiểm tra và không thêm code vào Runtime của dự án host.
 
 | Tầng | Khi nào | Chạy bằng | Mục đích |
 |---|---|---|---|

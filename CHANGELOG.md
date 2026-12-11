@@ -4,6 +4,11 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-11
+
+### Changed
+- Version bump after verifying the Review Dashboard and the offline Mermaid renderer in the Unity Editor; no functional changes.
+
 ## [0.4.0] - 2026-12-11
 
 ### Added
