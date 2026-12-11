@@ -15,6 +15,14 @@ namespace Maris.AIGuardrails.Editor.UI
 
         private static readonly string[] DecisionLabels = { "Chưa duyệt", "Giữ", "Sửa", "Đưa ra Inspector" };
 
+        private struct TriageCounts
+        {
+            public int Pending;
+            public int AwaitingFix;
+            public int Kept;
+            public int Open => Pending + AwaitingFix;
+        }
+
         private ReviewTriageStorage triage;
         private string statusMessage;
         private double statusUntil;
@@ -22,31 +30,81 @@ namespace Maris.AIGuardrails.Editor.UI
         private void LoadTriage()
         {
             triage = ReviewTriageStorage.Load(GitHooksSetup.ProjectRoot(), lastWriteUtc.Ticks);
-            if (report != null)
+        }
+
+        private IEnumerable<string> KeysOf(string category)
+        {
+            switch (category)
             {
-                triage.RetainOnly(CollectTriageKeys());
+                case CategoryRisk:
+                    foreach (var risk in report.RiskTriage)
+                    {
+                        yield return ReviewTriageStorage.BuildKey(CategoryRisk, risk.File, risk.Title);
+                    }
+
+                    break;
+                case CategoryProvenance:
+                    foreach (var entry in report.Provenance)
+                    {
+                        yield return ReviewTriageStorage.BuildKey(CategoryProvenance, entry.File, entry.Item);
+                    }
+
+                    break;
+                default:
+                    foreach (var entry in report.Assumptions)
+                    {
+                        yield return ReviewTriageStorage.BuildKey(CategoryAssumption, entry.File, entry.Assumption);
+                    }
+
+                    break;
             }
         }
 
-        private HashSet<string> CollectTriageKeys()
+        private TriageCounts CountCategory(string category)
         {
-            var keys = new HashSet<string>();
-            foreach (var risk in report.RiskTriage)
+            var counts = new TriageCounts();
+            foreach (var key in KeysOf(category))
             {
-                keys.Add(ReviewTriageStorage.BuildKey(CategoryRisk, risk.File, risk.Title));
+                var decision = triage.GetDecision(key);
+                if (decision == TriageDecision.Keep)
+                {
+                    counts.Kept++;
+                }
+                else if (decision == TriageDecision.Pending)
+                {
+                    counts.Pending++;
+                }
+                else if (!IsVerifiedFixed(key))
+                {
+                    counts.AwaitingFix++;
+                }
             }
 
-            foreach (var entry in report.Provenance)
+            return counts;
+        }
+
+        private TriageCounts CountAll()
+        {
+            var total = new TriageCounts();
+            foreach (var category in new[] { CategoryRisk, CategoryProvenance, CategoryAssumption })
             {
-                keys.Add(ReviewTriageStorage.BuildKey(CategoryProvenance, entry.File, entry.Item));
+                var counts = CountCategory(category);
+                total.Pending += counts.Pending;
+                total.AwaitingFix += counts.AwaitingFix;
+                total.Kept += counts.Kept;
             }
 
-            foreach (var entry in report.Assumptions)
-            {
-                keys.Add(ReviewTriageStorage.BuildKey(CategoryAssumption, entry.File, entry.Assumption));
-            }
+            return total;
+        }
 
-            return keys;
+        private bool IsVerifiedFixed(string key)
+        {
+            return verifyResults.TryGetValue(key, out var result) && result.Status == VerifyResult.FixedStatus;
+        }
+
+        private bool IsHiddenAsReviewed(string key)
+        {
+            return hideReviewed && triage.GetDecision(key) == TriageDecision.Keep;
         }
 
         private Color BeginTriageCard(string key)

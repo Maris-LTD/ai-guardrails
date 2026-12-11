@@ -37,6 +37,11 @@ namespace Maris.AIGuardrails.Editor.UI
                     }
 
                     var riskKey = ReviewTriageStorage.BuildKey(CategoryRisk, risk.File, risk.Title);
+                    if (IsHiddenAsReviewed(riskKey))
+                    {
+                        continue;
+                    }
+
                     var riskColor = BeginTriageCard(riskKey);
                     using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                     {
@@ -72,6 +77,11 @@ namespace Maris.AIGuardrails.Editor.UI
                 }
 
                 var provKey = ReviewTriageStorage.BuildKey(CategoryProvenance, entry.File, entry.Item);
+                if (IsHiddenAsReviewed(provKey))
+                {
+                    continue;
+                }
+
                 var provColor = BeginTriageCard(provKey);
                 var previous = GUI.backgroundColor;
                 GUI.backgroundColor = entry.IsAIInvented ? RedColor : previous;
@@ -98,6 +108,11 @@ namespace Maris.AIGuardrails.Editor.UI
             foreach (var entry in report.Assumptions)
             {
                 var assumptionKey = ReviewTriageStorage.BuildKey(CategoryAssumption, entry.File, entry.Assumption);
+                if (IsHiddenAsReviewed(assumptionKey))
+                {
+                    continue;
+                }
+
                 var assumptionColor = BeginTriageCard(assumptionKey);
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                 {

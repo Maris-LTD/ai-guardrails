@@ -78,15 +78,6 @@ namespace Maris.AIGuardrails.Editor.UI
             return category + "|" + file + "|" + title;
         }
 
-        public void RetainOnly(HashSet<string> validKeys)
-        {
-            var removed = entries.RemoveAll(entry => !validKeys.Contains(entry.Key));
-            if (removed > 0)
-            {
-                Save();
-            }
-        }
-
         private void KeepOnlyKeepDecisions()
         {
             entries.RemoveAll(entry => entry.Decision != TriageDecision.Keep);

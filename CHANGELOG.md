@@ -4,6 +4,15 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.3] - 2026-12-11
+
+### Added
+- Review Dashboard shows `Còn mở: N (chưa duyệt X | chờ sửa Y)` above the tab content and the open count in each tab label (`Risk Zones (n)`, ...). Open = not `Giữ` and not verified `Fixed`.
+- Toggle `Ẩn mục đã Giữ (K)` (on by default) hides reviewed items; turn it off to see them dimmed with `Giữ` still selected.
+
+### Fixed
+- `Giữ` decisions are no longer dropped when a new report does not contain the item; they come back if a later report lists it again.
+
 ## [0.5.2] - 2026-12-11
 
 ### Fixed

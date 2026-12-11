@@ -33,6 +33,7 @@ namespace Maris.AIGuardrails.Editor.UI
         [SerializeField] private bool onlyAIInvented;
         [SerializeField] private bool showRawMermaid;
         [SerializeField] private bool showUnreferenced;
+        [SerializeField] private bool hideReviewed = true;
 
         private readonly Dictionary<string, string> scriptPathCache = new Dictionary<string, string>();
         private readonly MermaidCliRenderer cliRenderer = new MermaidCliRenderer();
@@ -164,7 +165,8 @@ namespace Maris.AIGuardrails.Editor.UI
                 return;
             }
 
-            tabIndex = GUILayout.Toolbar(tabIndex, TabLabels);
+            tabIndex = GUILayout.Toolbar(tabIndex, BuildTabLabels());
+            DrawReviewedToggle();
             scroll = EditorGUILayout.BeginScrollView(scroll);
             switch (tabIndex)
             {
@@ -184,6 +186,30 @@ namespace Maris.AIGuardrails.Editor.UI
 
             EditorGUILayout.EndScrollView();
             DrawStatusBar();
+        }
+
+        private string[] BuildTabLabels()
+        {
+            var labels = (string[])TabLabels.Clone();
+            labels[1] += " (" + CountCategory(CategoryRisk).Open + ")";
+            labels[2] += " (" + CountCategory(CategoryProvenance).Open + ")";
+            labels[3] += " (" + CountCategory(CategoryAssumption).Open + ")";
+            return labels;
+        }
+
+        private void DrawReviewedToggle()
+        {
+            var all = CountAll();
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                var color = GUI.contentColor;
+                GUI.contentColor = all.Open > 0 ? YellowColor : GreenColor;
+                GUILayout.Label("Còn mở: " + all.Open + " (chưa duyệt " + all.Pending + " | chờ sửa " + all.AwaitingFix + ")",
+                    EditorStyles.boldLabel);
+                GUI.contentColor = color;
+                GUILayout.FlexibleSpace();
+                hideReviewed = GUILayout.Toggle(hideReviewed, "Ẩn mục đã Giữ (" + all.Kept + ")");
+            }
         }
 
         private void DrawToolbar()
