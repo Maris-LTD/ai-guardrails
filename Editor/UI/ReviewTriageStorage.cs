@@ -58,18 +58,38 @@ namespace Maris.AIGuardrails.Editor.UI
                 loaded = null;
             }
 
-            if (loaded == null || loaded.reportStamp != reportStamp || loaded.entries == null)
+            if (loaded == null || loaded.entries == null)
             {
-                loaded = new ReviewTriageStorage { reportStamp = reportStamp };
+                loaded = new ReviewTriageStorage();
+            }
+
+            if (loaded.reportStamp != reportStamp)
+            {
+                loaded.KeepOnlyKeepDecisions();
+                loaded.reportStamp = reportStamp;
             }
 
             loaded.path = filePath;
             return loaded;
         }
 
-        public static string BuildKey(string category, string file, int line, string title)
+        public static string BuildKey(string category, string file, string title)
         {
-            return category + "|" + file + ":" + line + "|" + title;
+            return category + "|" + file + "|" + title;
+        }
+
+        public void RetainOnly(HashSet<string> validKeys)
+        {
+            var removed = entries.RemoveAll(entry => !validKeys.Contains(entry.Key));
+            if (removed > 0)
+            {
+                Save();
+            }
+        }
+
+        private void KeepOnlyKeepDecisions()
+        {
+            entries.RemoveAll(entry => entry.Decision != TriageDecision.Keep);
         }
 
         public TriageDecision GetDecision(string key)

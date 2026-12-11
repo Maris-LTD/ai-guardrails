@@ -63,6 +63,7 @@ namespace Maris.AIGuardrails.Editor.UI
                 OpenFile = path => OpenLocation(path, 1)
             };
             mmdcPath = MermaidCliRenderer.FindExecutable();
+            claudePath = ClaudeCliRunner.FindExecutable();
             Reload();
             EditorApplication.update += Poll;
         }
@@ -82,6 +83,7 @@ namespace Maris.AIGuardrails.Editor.UI
 
             nextPoll = EditorApplication.timeSinceStartup + PollIntervalSeconds;
             PollCliRenderer();
+            PollClaudeRun();
             if (statusMessage != null && EditorApplication.timeSinceStartup > statusUntil)
             {
                 statusMessage = null;
@@ -148,6 +150,7 @@ namespace Maris.AIGuardrails.Editor.UI
         private void OnGUI()
         {
             DrawToolbar();
+            DrawRunPanel();
             if (report == null)
             {
                 DrawEmptyState();
@@ -191,6 +194,7 @@ namespace Maris.AIGuardrails.Editor.UI
                     Reload();
                 }
 
+                DrawRunButtons();
                 if (report != null)
                 {
                     var fixCount = CollectFixEntries().Count;

@@ -1,7 +1,7 @@
 {
   "name": "com.maris.ai-guardrails",
   "displayName": "Maris AI Guardrails",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "unity": "2022.3",
   "description": "Quality guardrails for AI-generated code in Unity projects: a Roslyn analyzer (MARIS001-MARIS009), a fast CLI pre-commit hook and an Editor/batchmode asset reference validator, plus rules and review skills for AI agents.",
   "keywords": [

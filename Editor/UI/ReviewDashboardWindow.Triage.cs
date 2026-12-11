@@ -22,6 +22,31 @@ namespace Maris.AIGuardrails.Editor.UI
         private void LoadTriage()
         {
             triage = ReviewTriageStorage.Load(GitHooksSetup.ProjectRoot(), lastWriteUtc.Ticks);
+            if (report != null)
+            {
+                triage.RetainOnly(CollectTriageKeys());
+            }
+        }
+
+        private HashSet<string> CollectTriageKeys()
+        {
+            var keys = new HashSet<string>();
+            foreach (var risk in report.RiskTriage)
+            {
+                keys.Add(ReviewTriageStorage.BuildKey(CategoryRisk, risk.File, risk.Title));
+            }
+
+            foreach (var entry in report.Provenance)
+            {
+                keys.Add(ReviewTriageStorage.BuildKey(CategoryProvenance, entry.File, entry.Item));
+            }
+
+            foreach (var entry in report.Assumptions)
+            {
+                keys.Add(ReviewTriageStorage.BuildKey(CategoryAssumption, entry.File, entry.Assumption));
+            }
+
+            return keys;
         }
 
         private Color BeginTriageCard(string key)
@@ -53,19 +78,19 @@ namespace Maris.AIGuardrails.Editor.UI
             var result = new List<FixPromptEntry>();
             foreach (var risk in report.RiskTriage)
             {
-                var key = ReviewTriageStorage.BuildKey(CategoryRisk, risk.File, risk.Line, risk.Title);
+                var key = ReviewTriageStorage.BuildKey(CategoryRisk, risk.File, risk.Title);
                 AddFixEntry(result, key, risk, "Risk " + risk.Level, risk.Title, risk.Reason, null);
             }
 
             foreach (var entry in report.Provenance)
             {
-                var key = ReviewTriageStorage.BuildKey(CategoryProvenance, entry.File, entry.Line, entry.Item);
+                var key = ReviewTriageStorage.BuildKey(CategoryProvenance, entry.File, entry.Item);
                 AddFixEntry(result, key, entry, "Provenance " + entry.SourceType, entry.Item, entry.SourceDetail, entry.Item);
             }
 
             foreach (var entry in report.Assumptions)
             {
-                var key = ReviewTriageStorage.BuildKey(CategoryAssumption, entry.File, entry.Line, entry.Assumption);
+                var key = ReviewTriageStorage.BuildKey(CategoryAssumption, entry.File, entry.Assumption);
                 AddFixEntry(result, key, entry, "Assumption", entry.Assumption, "Vỡ khi: " + entry.BreakScenario, null);
             }
 
@@ -117,7 +142,7 @@ namespace Maris.AIGuardrails.Editor.UI
                 return;
             }
 
-            EditorGUIUtility.systemCopyBuffer = ReviewFixPromptBuilder.Build(entries);
+            EditorGUIUtility.systemCopyBuffer = ReviewFixPromptBuilder.Build(entries, true);
             SetStatus("Đã chép Fix Prompt (" + entries.Count + " mục) vào clipboard.");
         }
 

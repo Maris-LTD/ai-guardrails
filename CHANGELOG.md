@@ -4,6 +4,16 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-11
+
+### Added
+- Review Dashboard toolbar: `Run PR Review` runs `claude -p` locally (after `Prepare Context`) with read-only tools plus `Write` limited to `Temp/maris-pr-review-report.json`; the dashboard refreshes when the report lands.
+- `Run Fix (N)` runs `claude -p` with the Fix Prompt (non-interactive wording) restricted to `Read,Edit,Grep`, after a confirmation listing the files and warning when the working tree is dirty. It never commits; afterwards it shows `git diff --stat`, the log, and `Re-run PR Review`.
+- Run panel with elapsed time, `Hủy` (kills the process tree) and log view; run state survives domain reload (`SessionState`, output redirected to `Temp/maris-claude-<kind>.log`). One-time consent dialog stored in `EditorPrefs`.
+
+### Changed
+- Triage keeps `Giữ` decisions (and notes) across new reports; other decisions reset. Keys no longer include the line number, so a kept item survives line shifts; entries absent from the new report are dropped.
+
 ## [0.4.3] - 2026-12-11
 
 ### Changed

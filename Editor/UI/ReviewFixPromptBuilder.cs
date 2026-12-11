@@ -19,7 +19,7 @@ namespace Maris.AIGuardrails.Editor.UI
 
     public static class ReviewFixPromptBuilder
     {
-        public static string Build(IReadOnlyList<FixPromptEntry> entries)
+        public static string Build(IReadOnlyList<FixPromptEntry> entries, bool canAsk)
         {
             var order = new List<string>();
             var groups = new Dictionary<string, List<FixPromptEntry>>();
@@ -47,7 +47,7 @@ namespace Maris.AIGuardrails.Editor.UI
                 builder.AppendLine("## `" + file + "`");
                 foreach (var entry in groups[file])
                 {
-                    AppendEntry(builder, entry);
+                    AppendEntry(builder, entry, canAsk);
                 }
             }
 
@@ -56,13 +56,15 @@ namespace Maris.AIGuardrails.Editor.UI
             builder.AppendLine("Tuân thủ quy chuẩn dự án: không thêm comment, không thêm `Debug.Log`, "
                 + "giữ thay đổi gọn trong phạm vi yêu cầu, sau khi sửa kiểm tra lại cảnh báo `MARIS001`-`MARIS009`.");
             builder.AppendLine();
-            builder.AppendLine("Nếu một mục mơ hồ hoặc không xác định được hành vi đúng từ code và spec thì dừng lại hỏi, "
-                + "không tự đặt giá trị hay logic.");
+            builder.AppendLine(canAsk
+                ? "Nếu một mục mơ hồ hoặc không xác định được hành vi đúng từ code và spec thì dừng lại hỏi, không tự đặt giá trị hay logic."
+                : "Chế độ không tương tác, không thể hỏi lại: mục nào mơ hồ hoặc không xác định được hành vi đúng thì bỏ qua và nêu lý do, "
+                    + "không tự đặt giá trị hay logic.");
             builder.AppendLine("Khi xong, báo lại từng mục: đã xử lý (file đã đổi) hoặc bỏ qua (kèm lý do).");
             return builder.ToString();
         }
 
-        private static void AppendEntry(StringBuilder builder, FixPromptEntry entry)
+        private static void AppendEntry(StringBuilder builder, FixPromptEntry entry, bool canAsk)
         {
             builder.AppendLine();
             builder.AppendLine("- `" + (entry.File ?? string.Empty) + ":" + entry.Line + "` - **" + entry.Kind + "**: " + entry.Title);
@@ -89,7 +91,9 @@ namespace Maris.AIGuardrails.Editor.UI
             {
                 if (entry.Decision == TriageDecision.Fix)
                 {
-                    builder.AppendLine("  - Reviewer chưa nêu hướng sửa: nếu không xác định được hành vi đúng từ code và spec thì hỏi lại, không tự đặt giá trị.");
+                    builder.AppendLine(canAsk
+                        ? "  - Reviewer chưa nêu hướng sửa: nếu không xác định được hành vi đúng từ code và spec thì hỏi lại, không tự đặt giá trị."
+                        : "  - Reviewer chưa nêu hướng sửa: nếu không xác định được hành vi đúng từ code và spec thì bỏ qua mục này và nêu lý do, không tự đặt giá trị.");
                 }
             }
             else
