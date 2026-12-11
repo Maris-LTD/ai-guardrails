@@ -8,8 +8,8 @@ namespace Maris.AIGuardrails.Editor.UI
     {
         private const string ConsentKey = "Maris.ClaudeRun.Consent";
         private const string ReadOnlyGit = "Bash(git diff *),Bash(git log *),Bash(git show *),Bash(git status *),Bash(git grep *)";
-        private const string ReviewTools = "Read,Grep,Glob,Write(Temp/maris-pr-review-report.json)," + ReadOnlyGit;
-        private const string VerifyTools = "Read,Grep,Glob,Write(Temp/maris-pr-review-verify.json)," + ReadOnlyGit;
+        private const string ReviewTools = "Read,Grep,Glob,Edit(Temp/maris-pr-review-report.json)," + ReadOnlyGit;
+        private const string VerifyTools = "Read,Grep,Glob,Edit(Temp/maris-pr-review-verify.json)," + ReadOnlyGit;
         private const int LogTailChars = 4000;
 
         private readonly ClaudeCliRunner runner = new ClaudeCliRunner();

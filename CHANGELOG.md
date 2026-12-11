@@ -4,6 +4,11 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.2] - 2026-12-11
+
+### Fixed
+- `Run PR Review` and `Verify Fixes` could not write their JSON: the CLI only matches file permission rules written as `Edit(path)`, not `Write(path)`. Both now allow `Edit(Temp/maris-pr-review-report.json)` and `Edit(Temp/maris-pr-review-verify.json)`, which cover the write tool for that single file.
+
 ## [0.5.1] - 2026-12-11
 
 ### Changed
