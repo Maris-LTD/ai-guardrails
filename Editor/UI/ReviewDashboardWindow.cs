@@ -82,6 +82,12 @@ namespace Maris.AIGuardrails.Editor.UI
 
             nextPoll = EditorApplication.timeSinceStartup + PollIntervalSeconds;
             PollCliRenderer();
+            if (statusMessage != null && EditorApplication.timeSinceStartup > statusUntil)
+            {
+                statusMessage = null;
+                Repaint();
+            }
+
             var stamp = File.Exists(reportPath) ? File.GetLastWriteTimeUtc(reportPath) : DateTime.MinValue;
             if (stamp != lastWriteUtc)
             {
@@ -97,6 +103,7 @@ namespace Maris.AIGuardrails.Editor.UI
             if (!File.Exists(reportPath))
             {
                 lastWriteUtc = DateTime.MinValue;
+                LoadTriage();
                 return;
             }
 
@@ -106,6 +113,7 @@ namespace Maris.AIGuardrails.Editor.UI
                 report = null;
             }
 
+            LoadTriage();
             scriptPathCache.Clear();
             diagram.SetSource(report == null ? string.Empty : report.Walkthrough.Mermaid);
         }
@@ -143,6 +151,7 @@ namespace Maris.AIGuardrails.Editor.UI
             if (report == null)
             {
                 DrawEmptyState();
+                DrawStatusBar();
                 return;
             }
 
@@ -165,6 +174,7 @@ namespace Maris.AIGuardrails.Editor.UI
             }
 
             EditorGUILayout.EndScrollView();
+            DrawStatusBar();
         }
 
         private void DrawToolbar()
@@ -179,6 +189,15 @@ namespace Maris.AIGuardrails.Editor.UI
                 if (GUILayout.Button("Reload", EditorStyles.toolbarButton))
                 {
                     Reload();
+                }
+
+                if (report != null)
+                {
+                    var fixCount = CollectFixEntries().Count;
+                    if (GUILayout.Button("Copy Fix Prompt (" + fixCount + ")", EditorStyles.toolbarButton))
+                    {
+                        CopyFixPrompt();
+                    }
                 }
 
                 GUILayout.FlexibleSpace();

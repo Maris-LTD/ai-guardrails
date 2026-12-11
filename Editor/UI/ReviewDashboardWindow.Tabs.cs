@@ -36,6 +36,8 @@ namespace Maris.AIGuardrails.Editor.UI
                         continue;
                     }
 
+                    var riskKey = ReviewTriageStorage.BuildKey(CategoryRisk, risk.File, risk.Line, risk.Title);
+                    var riskColor = BeginTriageCard(riskKey);
                     using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                     {
                         using (new EditorGUILayout.HorizontalScope())
@@ -45,7 +47,10 @@ namespace Maris.AIGuardrails.Editor.UI
                         }
 
                         EditorGUILayout.LabelField(risk.Reason, EditorStyles.wordWrappedLabel);
+                        DrawTriageBar(riskKey);
                     }
+
+                    GUI.color = riskColor;
                 }
             }
         }
@@ -66,6 +71,8 @@ namespace Maris.AIGuardrails.Editor.UI
                     continue;
                 }
 
+                var provKey = ReviewTriageStorage.BuildKey(CategoryProvenance, entry.File, entry.Line, entry.Item);
+                var provColor = BeginTriageCard(provKey);
                 var previous = GUI.backgroundColor;
                 GUI.backgroundColor = entry.IsAIInvented ? RedColor : previous;
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -78,7 +85,10 @@ namespace Maris.AIGuardrails.Editor.UI
                     }
 
                     EditorGUILayout.LabelField(entry.SourceDetail, EditorStyles.wordWrappedMiniLabel);
+                    DrawTriageBar(provKey);
                 }
+
+                GUI.color = provColor;
             }
         }
 
@@ -87,11 +97,16 @@ namespace Maris.AIGuardrails.Editor.UI
             Header("Implicit Assumptions");
             foreach (var entry in report.Assumptions)
             {
+                var assumptionKey = ReviewTriageStorage.BuildKey(CategoryAssumption, entry.File, entry.Line, entry.Assumption);
+                var assumptionColor = BeginTriageCard(assumptionKey);
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                 {
                     LocationLink(entry.Assumption, entry);
                     EditorGUILayout.LabelField("Breaks when: " + entry.BreakScenario, EditorStyles.wordWrappedLabel);
+                    DrawTriageBar(assumptionKey);
                 }
+
+                GUI.color = assumptionColor;
             }
 
             Header("Blast Radius");

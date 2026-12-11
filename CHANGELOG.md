@@ -4,6 +4,13 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-11
+
+### Added
+- Review Dashboard triage: every card in Risk Zones, Numbers & Logic Provenance and Assumptions has a decision selector (`Chưa duyệt` / `Giữ` / `Sửa` / `Đưa ra Inspector`) and a one-line note; `Giữ` cards are dimmed.
+- Triage state is saved to `Temp/maris-pr-review-triage.json`, bound to the timestamp of the current report, and survives domain reload and recompile.
+- Toolbar button `Copy Fix Prompt (N)` copies a Markdown prompt of all `Sửa`/`Đưa ra Inspector` items grouped by `file:line` (issue type, requested action, reviewer note, project-rules reminder) to the clipboard and confirms in the window status bar.
+
 ## [0.4.1] - 2026-12-11
 
 ### Changed
